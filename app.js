@@ -221,11 +221,17 @@ function musclePanel(){
   <p class="muted">Estimated primary muscles. A set can count toward multiple regions. ${unknown?unknown+' unmapped sets excluded.':''}</p></article>`;
 }
 let energyMetric='kcal';
+function healthLinked(v){
+  return /^[0-9a-f]{64}$/.test(v.healthID)&&Number.isSafeInteger(v.healthMinutes)&&v.healthMinutes>0&&Number.isSafeInteger(v.healthKcal)&&v.healthKcal>0;
+}
+function reportEnergy(v){
+  return healthLinked(v)?{min:v.healthMinutes,kcal:v.healthKcal}:{min:v.minutes,kcal:activeCalories(v.lb,v.minutes,v.met)};
+}
 function energyPanel(){
   const weekly=period==='Week',at=n=>weekly?monday(n):monthAt(today(),n);
   const start=at(periodShift),prev=at(periodShift-1),end=at(periodShift+1);
   const dates=[];for(let d=start;d<end;d=offsetDate(d,1))dates.push(d);
-  const rows=metricRows('s').map(({k,v})=>({date:k.slice(2,12),min:v.minutes,kcal:activeCalories(v.lb,v.minutes,v.met)}));
+  const rows=metricRows('s').map(({k,v})=>({date:k.slice(2,12),...reportEnergy(v),linked:healthLinked(v),key:k}));
   const sum=(list,key='kcal')=>list.reduce((a,x)=>a+x[key],0);
   const current=rows.filter(r=>r.date>=start&&r.date<end);
   const elapsed=dates.filter(d=>d<=today()).length;
@@ -234,7 +240,7 @@ function energyPanel(){
   const total=sum(current),diff=total-sum(prior);
   const measure=b=>sum(b,energyMetric);
   const buckets=dates.map(d=>rows.filter(r=>r.date===d)),max=Math.max(1,...buckets.map(measure));
-  return `<article class="card"><h2>Estimated active calories</h2>
+  return `<article class="card"><h2>Active calories</h2>
     <div class="ranges">${['Week','Month'].map(x=>`<button data-act="period" aria-pressed="${period===x}">${x}</button>`).join('')}</div>
     ${pager(shortDate(start)+' – '+shortDate(dates.at(-1))+' · '+start.slice(0,4),periodShift)}
     <div class="energyTotal">${current.length?'≈ '+num(total):'—'} kcal</div>
@@ -243,8 +249,9 @@ function energyPanel(){
     <div class="bars">${buckets.map((b,i)=>`<div title="${dates[i]} · ${b.length?measure(b)+' '+energyMetric:'—'}"><i style="height:${b.length?Math.max(2,100*measure(b)/max):0}%"></i></div>`).join('')}</div>
     <div class="axis">${dates.map((d,i)=>`<small>${weekly?'MTWTFSS'[i]:i%5===0?i+1:''}</small>`).join('')}</div>
     <div class="metrics"><div><small>Summaries</small><strong>${current.length}</strong></div><div><small>Avg kcal</small><strong>${current.length?num(total/current.length):'—'}</strong></div><div><small>Minutes</small><strong>${current.length?num(sum(current,'min')):'—'}</strong></div></div>
-    <p class="muted">Only saved workout summaries count. Gaps mean no saved estimate. ${prior.length?'Previous period · '+prior.length+(prior.length===1?' summary, ':' summaries, ')+num(sum(prior,'min'))+' min.':''}</p>
-    ${buckets.map((b,i)=>b.length?`<div class="award"><small>${nice(dates[i])}</small><b>${sum(b,'min')} min · ${num(sum(b))} kcal</b></div>`:'').join('')||'Save a summary after your final set to start the chart.'}</article>`;
+    <p class="muted">${current.filter(r=>r.linked).length} from Apple Health · ${current.filter(r=>!r.linked).length} estimated. Gaps mean no saved summary. ${prior.length?'Previous period · '+prior.length+(prior.length===1?' summary, ':' summaries, ')+num(sum(prior,'min'))+' min.':''}</p>
+    ${buckets.map((b,i)=>b.length?`<div class="award"><small>${nice(dates[i])}</small><b>${sum(b,'min')} min · ${num(sum(b))} kcal</b></div>`:'').join('')||'Save a summary after your final set to start the chart.'}
+    ${current.filter(r=>r.linked).map(r=>`<button class="ghost full" data-act="unlinkHealth" data-key="${esc(r.key)}">Unlink Apple Health · ${nice(r.date)} · ${r.kcal} kcal</button>`).join('')}</article>`;
 }
 
 function renderHistory(){
@@ -324,6 +331,14 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act],[data-view]');if(!b)return;
   if(b.dataset.view){if(b.dataset.view==='history')panel='Overview';return show(b.dataset.view)}
   const a=b.dataset.act,ex=b.closest('.ex'),i=ex?+ex.dataset.i:-1,row=b.closest('.set');
+  if(a==='unlinkHealth'){
+    const key=b.dataset.key,old=metrics[key]?.v;
+    if(old&&healthLinked(old)&&confirm('Restore the original estimate for this summary? Apple Health stays unchanged.')){
+      const {lb,minutes,met}=old;
+      saveMetric(key,{lb,minutes,met});renderHistory();
+    }
+    return;
+  }
   if(a==='plot'){energyMetric=b.dataset.key;return renderHistory()}
   if(a==='usePlan'){
     const [raw,s]=P[pi].days[di].x[i],name=canon(raw),plan=suggestion(name,target(s)).plan;
@@ -439,12 +454,12 @@ function showSummary(sample=false) {
   <h1>${esc(day.t)} · ${sample?16:times.length} sets</h1>
   <div style="text-align:center;padding:16px;background:#10161e;border-radius:14px">
   <strong aria-live="polite" style="font-size:34px;color:var(--lime)"></strong>
-  <div>Estimated active calories</div></div>
+  <div>${healthLinked(saved)?'Apple Health · '+saved.healthMinutes+' min':'Estimated active calories'}</div></div>
   ${sample?'':awards(records().filter(r=>r.d===today()&&day.x.some(([n])=>canon(n)===r.name))).replace(/^(.+)/,'<h3>★ Personal bests</h3>$1')}
   <form style="display:grid;gap:12px;margin-top:16px">
   <div class="controls"><label class="sel">Body weight (lb)<input name="lbs" type="number" min="1" max="1500" step="any" inputmode="decimal" required></label>
   <label class="sel">Minutes<input name="mins" type="number" min="1" max="1440" required></label></div>
-  <small>Check the time from first to last set. Include normal rests and exclude long breaks.</small>
+  <small>${healthLinked(saved)?'These inputs keep your fallback estimate. Unlink under Progress → Calories to use it.':'Check the time from first to last set. Include normal rests and exclude long breaks.'}</small>
   <label class="sel">Overall effort<select name="effort"><option value="3.5">Standard lifting</option><option value="6">Vigorous lifting</option></select></label>
   <small>Approximate energy above rest, based on weight, time and effort. ${sample?'Sample values only.':'Syncs when signed in.'}</small>
   <button class="solid">${sample?'Done':'Save summary'}</button><button class="ghost" type="button" data-act="close">Close</button></form>`;
@@ -454,6 +469,7 @@ function showSummary(sample=false) {
   mins.value=sample?52:saved.minutes??(span>0?span:'');
   effort.value=saved.met||3.5;
   function update(){
+    if(healthLinked(saved)){dialog.querySelector('strong').textContent=saved.healthKcal+' kcal';return}
     dialog.querySelector('strong').textContent=form.checkValidity()?'≈ '+activeCalories(+lbs.value,+mins.value,+effort.value)+' kcal':'—';
   }
   form.oninput=update;
@@ -461,7 +477,7 @@ function showSummary(sample=false) {
     e.preventDefault();
     if(!sample){
       put('emg-body-lb',+lbs.value);
-      saveMetric(key,{lb:+lbs.value,minutes:+mins.value,met:+effort.value});
+      saveMetric(key,{...(metrics[key]?.v||{}),lb:+lbs.value,minutes:+mins.value,met:+effort.value});
       if(storageBroken){dialog.querySelector('small').textContent='Storage unavailable. Saved in memory only.';return}
     }
     dialog.close();
@@ -645,8 +661,8 @@ function monthlyReport(){
   const months=[...new Set([today().slice(0,7),reportMonth,...logs.map(x=>dayOf(x.date).slice(0,7)),...all.map(r=>r.k.slice(2,9))])].sort().reverse();
   const rows=logs.filter(x=>dayOf(x.date).startsWith(reportMonth));
   const byType=t=>metricRows(t).filter(r=>r.k.slice(2,9)===reportMonth);
-  const summaries=byType('s'),mins=summaries.reduce((a,{v})=>a+v.minutes,0);
-  const kcal=summaries.reduce((a,{v})=>a+activeCalories(v.lb,v.minutes,v.met),0);
+  const summaries=byType('s'),mins=summaries.reduce((a,{v})=>a+reportEnergy(v).min,0);
+  const kcal=summaries.reduce((a,{v})=>a+reportEnergy(v).kcal,0);
   const wins=records().filter(x=>x.d.startsWith(reportMonth));
   function trend(label,vals,unit){
     if(!vals.length)return '';
@@ -656,6 +672,7 @@ function monthlyReport(){
   return `<article class="card"><div class="award"><h2>Monthly report</h2><select aria-label="Report month" data-change="month">${months.map(m=>`<option value="${esc(m)}" ${m===reportMonth?'selected':''}>${new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'})}</option>`).join('')}</select></div>
     <div class="metrics"><div><small>Days trained</small><strong>${byDay(rows).size}</strong></div><div><small>Sets</small><strong>${rows.length}</strong></div><div><small>Records</small><strong>${wins.length}</strong></div></div>
     <p class="muted">${summaries.length?num(mins)+' min · ≈ '+num(kcal)+' active kcal from '+summaries.length+' saved workout '+(summaries.length===1?'summary':'summaries'):'Save a workout summary to include minutes and estimated active calories.'}</p>
+    ${summaries.some(r=>healthLinked(r.v))?`<small>Includes ${summaries.filter(r=>healthLinked(r.v)).length} from Apple Health</small>`:''}
     ${trend('Weight',byType('w').map(r=>r.v.lb),'lb')}
     ${bodyFields.map(f=>trend(f,byType('m').map(r=>r.v[f]).filter(Boolean),'in')).join('')}
     ${wins.length?'<details><summary>Personal bests</summary>'+awards(wins)+'</details>':''}</article>`;
