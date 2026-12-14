@@ -51,7 +51,7 @@ input::-webkit-inner-spin-button{-webkit-appearance:none}input.bad{border:2px so
 .set.logged input,.set.logged .step button{opacity:.55}.tick{font-size:20px;color:var(--muted);padding:0}.logged .tick{background:var(--lime);color:var(--ink);border-color:var(--lime)}
 .exfoot{display:flex;gap:8px;margin-top:12px}.exfoot button{flex:1;font-size:14px}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}.metrics div{background:var(--field);border-radius:12px;padding:8px 10px}.metrics strong{display:block;font:30px 'Bebas Neue',sans-serif;color:var(--lime)}
-svg{width:100%;height:auto;display:block}svg line{stroke:var(--line)}svg text{fill:var(--muted);font-size:10px}svg path{fill:none;stroke:var(--lime);stroke-width:2.5;stroke-linejoin:round}svg circle{fill:var(--lime)}
+svg{width:100%;height:auto;display:block}svg line{stroke:var(--line)}svg text{fill:var(--muted);font-size:10px}svg:not(.anatomy) path{fill:none;stroke:var(--lime);stroke-width:2.5;stroke-linejoin:round}svg circle{fill:var(--lime)}
 .line{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 0;font-size:14px}.line div{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.chip{min-height:36px;padding:4px 10px;font-size:13px}
 .search{width:100%;margin:12px 0 4px}.warn{color:var(--warn);font-size:13px;margin-top:10px}
 ul{padding-left:18px;font-size:14px}li{margin:4px 0}a{color:var(--lime)}details{margin:10px 0}summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6px 0}form .solid{width:100%;margin-top:10px}form .sel{margin-top:6px}
@@ -80,6 +80,29 @@ nav button{min-width:0;padding:6px 1px;font-size:clamp(11px,3.2vw,13px)}
 #prToast{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:10;width:min(92%,480px);padding:14px;border-radius:14px;text-align:center;pointer-events:none}
 summary{padding:14px 0;cursor:pointer}
 .tape{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tape label{min-width:0}.award select{min-width:0;max-width:53%}
+
+.panels,.calendar,.groupList{display:grid;gap:5px}
+.panels{grid-template-columns:repeat(4,1fr);margin:12px 0}
+.panels button,.calendar button,.groupList button{padding:3px;font-size:clamp(11px,3.3vw,14px);min-width:0}
+.panels [aria-pressed=true],.calendar .trained{background:var(--lime);color:var(--ink);font-weight:bold}
+.calendar{grid-template-columns:repeat(7,1fr);text-align:center}
+.calendar .rest{background:#234263;color:#cef}
+.calendar [aria-pressed=true],.groupList [aria-pressed=true]{outline:1px solid white;outline-offset:1px}
+.lime,.energyTotal{color:var(--lime)}
+.energyTotal{font:42px 'Bebas Neue',sans-serif}
+.bodies,.legend,.bars,.axis{display:flex;justify-content:space-evenly}
+.anatomy{width:45%;max-height:272px}
+.anatomy path{stroke-width:.65}
+.anatomy path[data-act]{cursor:pointer}
+.anatomy path[data-act]:hover{filter:brightness(1.4)}
+.legend span{border-top:4px solid;padding-top:4px;font-size:12px}
+.groupList{grid-template-columns:repeat(3,1fr);margin-top:12px}
+.groupList button{display:flex;justify-content:space-around;align-items:center}
+.bars{height:130px;margin-top:20px;background:repeating-linear-gradient(0deg,var(--line) 0 1px,transparent 1px 25%)}
+.bars div,.axis small{flex:1;min-width:0;text-align:center}
+.bars div{display:flex;align-items:flex-end;justify-content:center}
+.bars i{width:76%;max-width:36px;background:var(--lime);border-radius:4px 4px 0 0}
+.axis small{font-size:11px;padding-top:5px}
 </style>
 </head>
 <body>

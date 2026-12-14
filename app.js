@@ -51,13 +51,24 @@ function suggestion(name,t){
   const [d,sets]=days.at(-1);
   const summary=sets.map(s=>num(s.weight)+(s.reps?'×'+s.reps:' lb')).join(', ');
   const withReps=sets.filter(s=>s.reps);
-  let text='';
-  if(!withReps.length)text='Log reps today and progression targets start next session.';
-  else{const w=Math.max(...withReps.map(s=>s.weight)),top=withReps.filter(s=>s.weight===w);
-    if(isBody(name)&&w===0)text='Beat last time by a rep.';
-    else if(top.length>=t.n&&top.every(s=>s.reps>=t.hi))text='▲ Every set hit '+t.hi+'. Try '+num(w+(isLower(name)?10:5))+' lb.';
-    else text='Stay at '+num(w)+' lb and add reps toward '+t.hi+'.'}
-  return{text,last:{d,sets,summary}};
+  const last={d,sets,summary};
+  if(!withReps.length)return {last,text:'Log reps today to start personalized targets.'};
+  const top=Math.max(...withReps.map(x=>x.weight)),unit=t.sec?'seconds':'reps';
+  const complete=sets.length>=t.n&&sets.slice(0,t.n).every(x=>x.weight===top&&x.reps>=t.hi);
+  const increase=complete&&top>0&&!t.sec;
+  let bumped=false;
+  const plan=Array.from({length:t.n},(_,i)=>{
+    const prev=sets[i]||withReps.at(-1);
+    const w=increase?top+(isLower(name)?10:5):prev.weight;
+    let r=increase?t.lo:Math.min(t.hi,prev.reps||t.lo);
+    if(!increase&&!bumped&&prev.reps&&r<t.hi){
+      r=Math.min(t.hi,r+(t.sec?5:1));bumped=true;
+    }
+    return {w,r};
+  });
+  const reason=increase?'All targets met. Try the next load.':bumped?'Add '+(t.sec?'up to 5 seconds':'one rep')+' on one set.':'Repeat with controlled form.';
+  const targetText=plan.map(x=>num(x.w)+' × '+x.r).join(' · ');
+  return {last,plan,text:reason+' Target (lb × '+unit+') · '+targetText};
 }
 
 /* ---------- state ---------- */
@@ -88,7 +99,7 @@ function card(i){
   }
   return `<article class="ex ${isOpen?'open':''} ${complete?'complete':''}" data-i="${i}">
 <div class="exhead">${thumb(name)}<button class="exmain" data-act="toggle" aria-expanded="${isOpen}"><b>${esc(name)}</b><small>${esc(s)}${side?' · per side':''}</small></button><span class="count">${complete?'✓':done.length+'/'+t.n}</span></div>
-${isOpen?`<div class="exbody"><p class="last">${sug.last?'<span>'+esc(nice(sug.last.d))+'</span> '+esc(sug.last.summary):'No earlier sessions'}</p><p class="tip">${esc(sug.text)}</p>
+${isOpen?`<div class="exbody"><p class="last">${sug.last?'<span>'+esc(nice(sug.last.d))+'</span> '+esc(sug.last.summary):'No earlier sessions'}</p><p class="tip">${esc(sug.text)}</p>${sug.plan&&!complete?'<button class="ghost full" data-act="usePlan">Apply to untouched sets</button>':''}
 <div class="cols"><span></span><span>Weight (lb)</span><span></span><span>${t.sec?'Seconds':'Reps'}</span><span></span></div>${rows}
 <div class="exfoot"><button class="ghost" data-act="addset">+ Set</button><button class="ghost" data-act="timer" data-s="${restFor(name)}">Rest ${mmss(restFor(name))}</button><button class="ghost" data-act="chart" data-name="${esc(name)}">Progress</button></div></div>`:''}</article>`;
 }
@@ -126,10 +137,124 @@ function chart(){
   return `<article class="card">${controls}<div class="metrics"><div><small>Latest</small><strong>${num(Math.round(ys.at(-1)*10)/10)}</strong></div><div><small>Best</small><strong>${num(Math.round(mx*10)/10)}</strong></div><div><small>Change</small><strong>${delta>0?'+':''}${num(delta)}</strong></div></div>
 <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(hx)} over time">${grid}${a===z?lab(pts[0],'middle'):lab(pts[0],'start')+lab(pts.at(-1),'end')}<path d="${pts.map((p,i)=>(i?'L':'M')+X(p.t).toFixed(1)+','+Y(p.y).toFixed(1)).join('')}"/>${pts.map(p=>`<circle cx="${X(p.t)}" cy="${Y(p.y)}" r="3.5"><title>${esc(nice(p.d))}: ${num(p.y)} lb</title></circle>`).join('')}</svg><p class="muted">${pts.length} session${pts.length>1?'s':''} · lb</p></article>`;
 }
+let panel='Overview',selectedDate=today(),weekShift=0,muscle='',period='Week',periodShift=0;
+const groups=['Chest','Back','Shoulders','Biceps','Triceps','Forearms','Core','Quads','Glutes','Hamstrings','Calves'];
+// Primary regions only. First matching rule wins.
+const regions=[
+ [/leg press|squat|lunge/,'Quads Glutes'],[/leg extension/,'Quads'],[/leg curl/,'Hamstrings'],
+ [/deadlift|swing/,'Hamstrings Glutes'],[/hip thrust/,'Glutes'],[/calf/,'Calves'],
+ [/wrist/,'Forearms'],[/curl/,'Biceps'],[/french|tricep|dips/,'Triceps'],
+ [/crunch|leg raise|plank|twist|woodchopper|pass-through/,'Core'],
+ [/thruster/,'Quads Shoulders'],[/clean/,'Glutes Shoulders'],[/high pull/,'Back Shoulders'],
+ [/shoulder|arnold|push press|halo|reverse.*fly|lateral raise|front raise/,'Shoulders'],
+ [/row|pulldown|shrug|pullover/,'Back'],[/press|fly|pec dec|crossover|push-up/,'Chest']
+];
+function musclesFor(name){
+  return regions.find(([re])=>re.test(canon(name).toLowerCase()))?.[1].split(' ')||[];
+}
+function offsetDate(d,n){
+  const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return dayOf(x.toISOString());
+}
+function monthAt(d,n){
+  const x=new Date(d.slice(0,7)+'-01T12:00:00');x.setMonth(x.getMonth()+n);return dayOf(x.toISOString());
+}
+function monday(n){return dateOffset(7*n-(new Date().getDay()+6)%7)}
+function pager(label,shift){
+  return `<div class="award"><button data-act="movePeriod" data-n="-1" aria-label="Previous period">‹</button><b>${label}</b><button data-act="movePeriod" data-n="1" aria-label="Next period" ${shift>=0?'disabled':''}>›</button></div>`;
+}
+function shortDate(d){return new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})}
+function insightTabs(){
+  return '<div class="panels">'+['Overview','Muscles','Calendar','Calories'].map(n=>`<button data-act="panel" aria-pressed="${panel===n}">${n}</button>`).join('')+'</div>';
+}
+function trainingCalendar(){
+  const logs=byDay(alive()),start=monthAt(selectedDate,0),end=monthAt(start,1);
+  const program=P[pi],scheduled=program.days.some(x=>WD.includes(x.d));
+  const label=new Date(start+'T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  const first=(new Date(start+'T12:00:00').getDay()+6)%7;
+  let cells='<span></span>'.repeat(first),count=0;
+  for(let d=start;d<end;d=offsetDate(d,1)){
+    const wd=WD[new Date(d+'T12:00:00').getDay()],rest=scheduled&&!program.days.some(x=>x.d===wd);
+    const done=logs.has(d);if(done)count++;
+    const state=done?'Trained':rest?'Scheduled rest':d>today()?'Upcoming':'No log';
+    cells+=`<button data-act="pickDate" data-date="${d}" class="${done?'trained':rest?'rest':''}" aria-pressed="${d===selectedDate}" aria-label="${nice(d)} · ${state}" ${d>today()?'disabled':''}>${Number(d.slice(-2))}</button>`;
+  }
+  const items=logs.get(selectedDate)||[],names=[...new Set(items.map(x=>canon(x.name)))];
+  const rest=scheduled&&!program.days.some(x=>x.d===WD[new Date(selectedDate+'T12:00:00').getDay()]);
+  return `<article class="card">${pager(label,start===monthAt(today(),0)?0:-1)}
+  <div class="calendar">${'MTWTFSS'.split('').map(x=>'<small>'+x+'</small>').join('')}${cells}</div>
+  <p class="muted">${count} training days · <b class="lime">Lime</b> = trained · Blue = planned rest under ${esc(program.name)}. Gray days have no log.</p></article>
+  <article class="card"><h2>${nice(selectedDate)}</h2>${names.map(n=>`<p><b>${esc(n)}</b><br><small>${items.filter(r=>canon(r.name)===n).map(r=>num(r.weight)+' lb'+(r.reps?' × '+r.reps+(/plank/i.test(n)?' s':''):'')).join(' · ')}</small></p>`).join('')||(rest?'Scheduled rest · no sets logged':'No sets logged')}</article>`;
+}
+function silhouette(back,counts){
+  const parts=back?[
+    ['Back','M1 35L17 42L20 55L11 80L1 87Z'],
+    ['Triceps','M21 56Q29 53 30 78L23 79Z'],
+    ['Glutes','M1 91Q10 87 16 93L18 109Q9 117 1 109Z'],
+    ['Hamstrings','M2 114L18 112L15 144L7 145Z'],
+    ['Calves','M7 151L16 149Q22 166 11 180Q5 167 7 151Z']
+  ]:[
+    ['Chest','M1 44Q10 39 18 46L17 60Q9 66 1 60Z'],
+    ['Core','M1 64L14 65L11 90L1 98Z'],
+    ['Biceps','M21 56Q30 57 28 75L23 78Q19 70 21 56Z'],
+    ['Quads','M3 104L16 97Q21 113 15 142L7 142Z']
+  ];
+  parts.push(['Shoulders','M14 41Q27 38 28 55L20 55Z'],['Forearms','M24 82L31 80L36 102L32 104Z']);
+  const half=`<path fill="#293645" d="M0 29H6L8 36L21 40Q28 42 29 56L32 78L37 102L40 112L37 118L31 108L30 102L21 81L17 63L13 82L18 98Q23 114 16 145Q22 161 15 179L15 190L19 197H8L7 184Q4 164 6 146L1 112L0 111Z"/>`+
+    parts.map(([g,d])=>`<path data-act="region" data-group="${g}" fill="${shade(counts[g])}" stroke="${g===muscle?'white':'#10161e'}" d="${d}"><title>${g} · ${counts[g]} sets</title></path>`).join('');
+  return `<svg class="anatomy" viewBox="-44 0 88 212" aria-label="${back?'Back':'Front'} muscle map" role="img"><ellipse cx="0" cy="18" rx="10" ry="14" fill="#344457"/>${half}<g transform="scale(-1 1)">${half}</g><text x="0" y="210" text-anchor="middle">${back?'BACK':'FRONT'}</text></svg>`;
+}
+function shade(n){return n>=8?'#c4f82a':n>=4?'#67caa5':n?'#5695d2':'#415065'}
+function musclePanel(){
+  const start=monday(weekShift),end=offsetDate(start,6);
+  const rows=alive().filter(x=>dayOf(x.date)>=start&&dayOf(x.date)<=end);
+  const mapped=rows.map(r=>({name:canon(r.name),groups:musclesFor(r.name)}));
+  const counts=Object.fromEntries(groups.map(g=>[g,mapped.filter(x=>x.groups.includes(g)).length]));
+  const focus=muscle||groups.slice().sort((a,b)=>counts[b]-counts[a])[0];
+  const detail=mapped.filter(x=>x.groups.includes(focus)).map(x=>x.name);
+  const unknown=mapped.filter(x=>!x.groups.length).length;
+  return `<article class="card"><h2>Weekly muscle map</h2>${pager(shortDate(start)+' – '+shortDate(end),weekShift)}
+  <div class="bodies">${silhouette(false,counts)}${silhouette(true,counts)}</div>
+  <div class="legend">${[0,1,4,8].map((n,i)=>`<span style="border-color:${shade(n)}">${['0','1–3','4–7','8+'][i]} sets</span>`).join('')}</div>
+  <div class="award"><b>${focus} · ${counts[focus]} sets</b></div>
+  <p class="muted">${[...new Set(detail)].map(n=>esc(n)+' × '+detail.filter(x=>x===n).length).join(' · ')||'No sets logged for this region.'}</p>
+  <div class="groupList">${groups.map(g=>`<button data-act="region" data-group="${g}" aria-pressed="${focus===g}">${g} <b style="color:${counts[g]?shade(counts[g]):'#adbacc'}">${counts[g]}</b></button>`).join('')}</div>
+  <p class="muted">Estimated primary muscles. A set can count toward multiple regions. ${unknown?unknown+' unmapped sets excluded.':''}</p></article>`;
+}
+let energyMetric='kcal';
+function energyPanel(){
+  const weekly=period==='Week',at=n=>weekly?monday(n):monthAt(today(),n);
+  const start=at(periodShift),prev=at(periodShift-1),end=at(periodShift+1);
+  const dates=[];for(let d=start;d<end;d=offsetDate(d,1))dates.push(d);
+  const rows=metricRows('s').map(({k,v})=>({date:k.slice(2,12),min:v.minutes,kcal:activeCalories(v.lb,v.minutes,v.met)}));
+  const sum=(list,key='kcal')=>list.reduce((a,x)=>a+x[key],0);
+  const current=rows.filter(r=>r.date>=start&&r.date<end);
+  const elapsed=dates.filter(d=>d<=today()).length;
+  const limit=periodShift===0?[start,offsetDate(prev,elapsed)].sort()[0]:start;
+  const prior=rows.filter(r=>r.date>=prev&&r.date<limit);
+  const total=sum(current),diff=total-sum(prior);
+  const measure=b=>sum(b,energyMetric);
+  const buckets=dates.map(d=>rows.filter(r=>r.date===d)),max=Math.max(1,...buckets.map(measure));
+  return `<article class="card"><h2>Estimated active calories</h2>
+    <div class="ranges">${['Week','Month'].map(x=>`<button data-act="period" aria-pressed="${period===x}">${x}</button>`).join('')}</div>
+    ${pager(shortDate(start)+' – '+shortDate(dates.at(-1))+' · '+start.slice(0,4),periodShift)}
+    <div class="energyTotal">${current.length?'≈ '+num(total):'—'} kcal</div>
+    <p class="muted">${current.length&&prior.length?(diff>0?'+':'')+num(diff)+' kcal vs '+shortDate(prev)+(elapsed===1?'':' – '+shortDate(offsetDate(limit,-1))):'Comparison needs saved summaries in both periods.'}</p>
+    <div class="ranges">${['kcal','min'].map(key=>`<button data-act="plot" data-key="${key}" aria-pressed="${energyMetric===key}">${key==='min'?'Minutes':'Active kcal'}</button>`).join('')}</div>
+    <div class="bars">${buckets.map((b,i)=>`<div title="${dates[i]} · ${b.length?measure(b)+' '+energyMetric:'—'}"><i style="height:${b.length?Math.max(2,100*measure(b)/max):0}%"></i></div>`).join('')}</div>
+    <div class="axis">${dates.map((d,i)=>`<small>${weekly?'MTWTFSS'[i]:i%5===0?i+1:''}</small>`).join('')}</div>
+    <div class="metrics"><div><small>Summaries</small><strong>${current.length}</strong></div><div><small>Avg kcal</small><strong>${current.length?num(total/current.length):'—'}</strong></div><div><small>Minutes</small><strong>${current.length?num(sum(current,'min')):'—'}</strong></div></div>
+    <p class="muted">Only saved workout summaries count. Gaps mean no saved estimate. ${prior.length?'Previous period · '+prior.length+(prior.length===1?' summary, ':' summaries, ')+num(sum(prior,'min'))+' min.':''}</p>
+    ${buckets.map((b,i)=>b.length?`<div class="award"><small>${nice(dates[i])}</small><b>${sum(b,'min')} min · ${num(sum(b))} kcal</b></div>`:'').join('')||'Save a summary after your final set to start the chart.'}</article>`;
+}
+
 function renderHistory(){
+  if(panel!=='Overview'){
+    $('#history').innerHTML='<h1>Progress</h1>'+insightTabs()+({Calendar:trainingCalendar,Muscles:musclePanel,Calories:energyPanel})[panel]();
+    return;
+  }
   const days=[...byDay(alive())].sort((a,b)=>b[0].localeCompare(a[0]));
-  const week=days.filter(([d])=>Date.parse(d+'T12:00:00')>Date.now()-7*864e5);
-  $('#history').innerHTML=`<h1>Progress</h1><p class="muted">${week.length} training day${week.length===1?'':'s'} and ${week.reduce((a,[,s])=>a+s.length,0)} entries in the last 7 days</p>${monthlyReport()}<h2>Strength</h2>${chart()}${bodyPanel()}${measurementPanel()}<h2>Log</h2>${days.slice(0,shown).map(([d,s])=>{
+  const week=days.filter(([d])=>d>=dateOffset(-6)&&d<=today());
+  $('#history').innerHTML=`<h1>Progress</h1>${insightTabs()}<p class="muted">${week.length} training day${week.length===1?'':'s'} and ${week.reduce((a,[,s])=>a+s.length,0)} entries in the last 7 days</p>${monthlyReport()}<h2>Strength</h2>${chart()}${bodyPanel()}${measurementPanel()}<h2>Log</h2>${days.slice(0,shown).map(([d,s])=>{
     const g=new Map();for(const r of [...s].sort((a,b)=>a.date.localeCompare(b.date))){const n=canon(r.name);if(!g.has(n))g.set(n,[]);g.get(n).push(r)}
     return `<article class="card day"><h3>${esc(nice(d))}</h3>${[...g].map(([n,v])=>`<div class="line"><span>${esc(n)}</span><div>${v.map(r=>`<button class="chip" data-act="edit" data-key="${esc(r.key)}">${num(r.weight)}${r.reps?'×'+r.reps:' lb'}</button>`).join('')}</div></div>`).join('')}</article>`}).join('')}${days.length>shown?'<button class="ghost full" data-act="more">Show older</button>':''}${days.length?'<p class="muted">Tap any entry to fix or delete it.</p>':''}`;
 }
@@ -197,8 +322,29 @@ async function importFile(input){
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act],[data-view]');if(!b)return;
-  if(b.dataset.view)return show(b.dataset.view);
+  if(b.dataset.view){if(b.dataset.view==='history')panel='Overview';return show(b.dataset.view)}
   const a=b.dataset.act,ex=b.closest('.ex'),i=ex?+ex.dataset.i:-1,row=b.closest('.set');
+  if(a==='plot'){energyMetric=b.dataset.key;return renderHistory()}
+  if(a==='usePlan'){
+    const [raw,s]=P[pi].days[di].x[i],name=canon(raw),plan=suggestion(name,target(s)).plan;
+    plan?.forEach((v,k)=>{if(k>=todays(name).length)drafts[name+'|'+k]??={...v}});
+    return redraw(i);
+  }
+  if(['panel','region','period','pickDate','movePeriod'].includes(a)){
+    if(a==='panel')panel=b.textContent;
+    if(a==='region')muscle=b.dataset.group;
+    if(a==='period'){period=b.textContent;periodShift=0}
+    if(a==='pickDate')selectedDate=b.dataset.date;
+    if(a==='movePeriod'){
+      const step=+b.dataset.n;
+      if(panel==='Calendar')selectedDate=monthAt(selectedDate,step);
+      if(panel==='Calories')periodShift+=step;
+      if(panel==='Muscles')weekShift+=step;
+    }
+    renderHistory();
+    if(a==='region')$('#history .groupList button[aria-pressed=true]')?.focus({preventScroll:true});
+    return;
+  }
   if(a==='measure')return measureDialog(b.dataset.date);
   if(a==='weigh')return weightDialog(b.dataset.date);
   if(a==='bodyRange'){bodyRange=+b.dataset.days;return renderHistory()}
@@ -227,7 +373,7 @@ document.addEventListener('click',e=>{
   else if(a==='timer')startTimer(+b.dataset.s);
   else if(a==='plus'){end=Math.max(end,Date.now())+30000;if(!tick)tick=setInterval(beat,250);beat()}
   else if(a==='stop'){clearInterval(tick);tick=0;$('#timer').hidden=true}
-  else if(a==='chart'){hx=b.dataset.name;show('history')}
+  else if(a==='chart'){hx=b.dataset.name;panel='Overview';show('history')}
   else if(a==='photo'){const n=b.dataset.name,p=DATA.photos[n];$('#pName').textContent=n;$('#frames').innerHTML=urls(n).map((u,k)=>`<img src="${esc(u)}" alt="${esc(n)} position ${k+1}">`).join('');$('#pNote').textContent=p&&p[1]?'Closest available photo. Grip or stance differs.':'';$('#photoDialog').showModal()}
   else if(a==='close')b.closest('dialog').close();
   else if(a==='edit')openEdit(b.dataset.key);
