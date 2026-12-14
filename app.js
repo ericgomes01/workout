@@ -92,7 +92,7 @@ ${isOpen?`<div class="exbody"><p class="last">${sug.last?'<span>'+esc(nice(sug.l
 <div class="cols"><span></span><span>Weight (lb)</span><span></span><span>${t.sec?'Seconds':'Reps'}</span><span></span></div>${rows}
 <div class="exfoot"><button class="ghost" data-act="addset">+ Set</button><button class="ghost" data-act="timer" data-s="${restFor(name)}">Rest ${mmss(restFor(name))}</button><button class="ghost" data-act="chart" data-name="${esc(name)}">Progress</button></div></div>`:''}</article>`;
 }
-function progressBar(){const day=P[pi].days[di];let a=0,b=0;for(const [raw,s] of day.x){const t=target(s);b+=t.n;a+=Math.min(t.n,todays(canon(raw)).length)}return `<div class="bar"><i style="width:${b?a/b*100:0}%"></i></div><small>${a} of ${b} sets today${a===b&&b?' · Session done 💪':''}</small>`}
+function progressBar(){const day=P[pi].days[di];let a=0,b=0;for(const [raw,s] of day.x){const t=target(s);b+=t.n;a+=Math.min(t.n,todays(canon(raw)).length)}return `<div class="bar"><i style="width:${b?a/b*100:0}%"></i></div><small>${a} of ${b} sets today${a===b&&b?' · Session done 💪':''}</small>${a===b&&b?summaryButton():''}`}
 function renderTrain(){
   const p=P[pi],day=p.days[di];
   $('#train').innerHTML=`<div class="top"><label class="sel"><span>Program</span><select data-change="program">${P.map((x,i)=>`<option value="${i}" ${i===pi?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label></div>
@@ -199,6 +199,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act],[data-view]');if(!b)return;
   if(b.dataset.view)return show(b.dataset.view);
   const a=b.dataset.act,ex=b.closest('.ex'),i=ex?+ex.dataset.i:-1,row=b.closest('.set');
+  if(a==='summary')return showSummary();
   if(a==='day'){di=+b.dataset.i;restDay=false;open=-1;put('emg-day-'+pi,di);renderTrain()}
   else if(a==='toggle'){const was=open;open=open===i?-1:i;if(was>=0&&was!==i)redraw(was);redraw(i)}
   else if(a==='step'){const f=row.querySelector(`input[data-f="${b.dataset.for}"]`);f.value=Math.max(0,(parseFloat(f.value)||0)+Number(b.dataset.v));f.dispatchEvent(new Event('input',{bubbles:true}))}
@@ -206,9 +207,11 @@ document.addEventListener('click',e=>{
     const raw=P[pi].days[di].x[i][0],name=canon(raw),wi=row.querySelector('[data-f="w"]'),ri=row.querySelector('[data-f="r"]'),w=wi.value===''?NaN:+wi.value,r=Math.round(+ri.value);
     if(!(w>=0&&w<=5000)){wi.focus();wi.classList.add('bad');return}
     if(!(r>0&&r<=1000)){ri.focus();ri.classList.add('bad');return}
+    const wasComplete=!!$('#prog [data-act="summary"]');
     const k=+row.dataset.k,count=todays(name).length;delete drafts[name+'|'+k];
     add({name,weight:w,reps:r,set:Math.max(count,...todays(name).map(x=>x.set||0))+1,date:new Date().toISOString()});
-    const t=target(P[pi].days[di].x[i][1]);startTimer(restFor(name));
+    const t=target(P[pi].days[di].x[i][1]);const finished=!wasComplete&&progressBar().includes('data-act="summary"');
+    if(finished)showSummary();else startTimer(restFor(name));
     if(todays(name).length===t.n&&i+1<P[pi].days[di].x.length){open=i+1;redraw(i);redraw(i+1);$(`.ex[data-i="${i+1}"]`).scrollIntoView({block:'nearest',behavior:'smooth'})}else redraw(i)}
   else if(a==='unlog'){remove(b.dataset.key);redraw(i)}
   else if(a==='addset'){const [raw,s]=P[pi].days[di].x[i],t=target(s),k=pi+'-'+di+'-'+i;extra[k]=setCount(canon(raw),t,i)-t.n+1;redraw(i)}
@@ -260,3 +263,50 @@ $('#pill').onclick=()=>show('settings');
 
 load();save();pickToday();show('train');status(syncText,token?'Syncing':'');if(token)sync();
 if(!CFG.preview&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+
+function activeCalories(lb, minutes, met) {
+  return Math.round((met - 1) * 0.45359237 * lb * minutes / 60);
+}
+function summaryButton() {
+  return '<button class="solid full" style="margin:12px 0" data-act="summary">View workout summary</button>';
+}
+function showSummary(sample=false) {
+  const day=P[pi].days[di];
+  const times=day.x.flatMap(([n])=>todays(canon(n)).map(r=>Date.parse(r.date)));
+  const span=Math.round((Math.max(...times)-Math.min(...times))/60000);
+  const key='emg-summary-'+today()+'-'+pi+'-'+di;
+  const saved=sample?{}:get(key,{});
+  const dialog=document.createElement('dialog');
+  dialog.innerHTML=`<small>${sample?'SAMPLE WORKOUT · PREVIEW ONLY':'WORKOUT COMPLETE'}</small>
+  <h1>${esc(day.t)} · ${sample?16:times.length} sets</h1>
+  <div style="text-align:center;padding:16px;background:#10161e;border-radius:14px">
+  <strong aria-live="polite" style="font-size:34px;color:var(--lime)"></strong>
+  <div>Estimated active calories</div></div>
+  <form style="display:grid;gap:12px;margin-top:16px">
+  <div class="controls"><label class="sel">Body weight (lb)<input name="lbs" type="number" min="1" max="1500" step="any" inputmode="decimal" required></label>
+  <label class="sel">Minutes<input name="mins" type="number" min="1" max="1440" required></label></div>
+  <small>Check the time from first to last set. Include normal rests and exclude long breaks.</small>
+  <label class="sel">Overall effort<select name="effort"><option value="3.5">Standard lifting</option><option value="6">Vigorous lifting</option></select></label>
+  <small>Approximate energy above rest, based on weight, time and effort. ${sample?'Sample values only.':'Saved on this device only.'}</small>
+  <button class="solid">${sample?'Done':'Save summary'}</button><button class="ghost" type="button" data-act="close">Close</button></form>`;
+  document.body.append(dialog);
+  const form=dialog.querySelector('form'),{lbs,mins,effort}=form.elements;
+  lbs.value=sample?180:saved.lb??get('emg-body-lb','');
+  mins.value=sample?52:saved.minutes??(span>0?span:'');
+  effort.value=saved.met||3.5;
+  function update(){
+    dialog.querySelector('strong').textContent=form.checkValidity()?'≈ '+activeCalories(+lbs.value,+mins.value,+effort.value)+' kcal':'—';
+  }
+  form.oninput=update;
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(!sample){
+      put('emg-body-lb',+lbs.value);
+      put(key,{lb:+lbs.value,minutes:+mins.value,met:+effort.value});
+      if(storageBroken){dialog.querySelector('small').textContent='Storage unavailable. Saved in memory only.';return}
+    }
+    dialog.close();
+  };
+  dialog.onclose=()=>dialog.remove();
+  update();dialog.showModal();
+}
