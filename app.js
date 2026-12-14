@@ -565,9 +565,14 @@ function renderToday(){
     <article class="card"><h2>Personal bests</h2>${awards(wins)||'<small>Beat a previous day’s top weight to earn your first record.</small>'}
     <button class="ghost full" data-view="history">View progress →</button></article>`;
 }
-let bodyRange=30;
+let bodyRange=-2;
+function twoYearsAgo(d){
+  const year=Number(d.slice(0,4))-2;
+  const md=d.slice(4);
+  return year+(md==='-02-29'?'-02-28':md);
+}
 function bodyPanel(){
-  const entries=weights(),cut=dateOffset(1-bodyRange);
+  const entries=weights(),cut=bodyRange===-2?twoYearsAgo(today()):dateOffset(1-bodyRange);
   const pts=entries.filter(([d])=>!bodyRange||d>=cut);
   const recent=entries.filter(([d])=>d>=dateOffset(-6));
   const avg=recent.reduce((s,[,w])=>s+w,0)/recent.length;
@@ -578,12 +583,12 @@ function bodyPanel(){
     const change=values.at(-1)-values[0];
     const points=pts.map(([d,w])=>[span?12+316*(Date.parse(d)-start)/span:170,94-80*(w-low+.5)/(high-low+1)]);
     plot=`<div class="metrics"><div><small>Latest</small><strong>${num(values.at(-1))}</strong></div><div><small>7-day avg</small><strong>${recent.length?num(avg):'—'}</strong></div><div><small>Change</small><strong>${span?(change>0?'+':'')+num(change):'—'}</strong></div></div>
-    <svg viewBox="0 0 340 108" role="img" aria-label="Body weight from ${values[0]} to ${values.at(-1)} pounds"><path d="M${points.join(' L')}"/>${points.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="3"><title>${pts[i][0]} · ${values[i]} lb</title></circle>`).join('')}</svg>
-    <div class="award"><small>${nice(pts[0][0])}</small><small>${span?nice(pts.at(-1)[0]):'Add another date to see a trend'}</small></div>`;
+    <svg viewBox="0 0 340 108" role="img" aria-label="Body weight from ${values[0]} to ${values.at(-1)} pounds"><path d="M${points.join(' L')}"/>${points.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${points.length>90?1:3}"><title>${pts[i][0]} · ${values[i]} lb</title></circle>`).join('')}</svg>
+    <div class="award"><small>${pts[0][0]}</small><small>${span?pts.at(-1)[0]:'Add another date to see a trend'}</small></div>`;
   }
   return `<article class="card"><div class="award"><h2>Body weight · lb</h2><button data-act="weigh">Log weight</button></div>
-    <div class="ranges">${[30,90,0].map(n=>`<button aria-pressed="${bodyRange===n}" data-act="bodyRange" data-days="${n}">${n?n+' days':'All time'}</button>`).join('')}</div>
-    ${plot}${entries.length?`<details><summary>Weigh-ins · tap to edit</summary>${entries.reverse().map(([d,w])=>`<button class="ghost full" data-act="weigh" data-date="${d}">${d} · ${num(w)} lb</button>`).join('')}</details>`:''}</article>`;
+    <div class="ranges">${[30,90,-2,0].map(n=>`<button aria-pressed="${bodyRange===n}" data-act="bodyRange" data-days="${n}">${n===-2?'2 years':n?n+' days':'All time'}</button>`).join('')}</div>
+    ${plot}${pts.length?`<small>${pts.length} weigh-ins · ${num(pts[0][1])} → ${num(pts.at(-1)[1])} lb</small>`:''}${entries.length?`<details><summary>Weigh-ins · tap to edit</summary>${entries.reverse().map(([d,w])=>`<button class="ghost full" data-act="weigh" data-date="${d}">${d} · ${num(w)} lb</button>`).join('')}</details>`:''}</article>`;
 }
 
 const bodyFields=['Waist','Hips','Chest','Upper arm','Thigh'];
