@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EMG Fitness">
+<title>EMG Fitness</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--card:#151c26;--line:#273243;--field:#1e2835;--text:#f1f5f9;--muted:#9dabbc;--lime:#c4f82a;--ink:#121811;--warn:#ffb454}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:16px/1.45 'DM Sans',system-ui,sans-serif;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+header,main{max-width:620px;margin:auto;padding:0 16px}
+header{display:flex;justify-content:space-between;align-items:center;padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:10px}
+.brand{font:28px 'Bebas Neue',Impact,sans-serif;letter-spacing:1px}.brand em{color:var(--lime);font-style:normal}
+h1{font:44px/1.05 'Bebas Neue',Impact,sans-serif;letter-spacing:.5px;margin-top:16px}
+h2{font:24px 'Bebas Neue',Impact,sans-serif;letter-spacing:.5px;margin:4px 0 10px}
+h3{font-size:15px;margin-bottom:6px;color:var(--lime)}
+.muted{color:var(--muted);font-size:14px;margin:6px 0}small{color:var(--muted);font-size:13px}
+button,select,input,.btn{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px 12px}
+button,select,.btn{cursor:pointer}button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+.solid{background:var(--lime);color:var(--ink);border-color:var(--lime);font-weight:700}
+.ghost{background:transparent}.full{width:100%;margin-top:10px}.btn{display:inline-flex;align-items:center}
+#pill{min-height:32px;padding:3px 12px;border-radius:20px;font-size:12px;color:var(--muted)}
+#pill[data-state=Synced]{color:var(--lime);border-color:var(--lime)}#pill[data-state=Offline],#pill[data-state="Sign in"]{color:var(--warn);border-color:var(--warn)}
+.sel{display:flex;flex-direction:column;gap:4px;flex:1;min-width:120px}.sel span{font-size:12px;color:var(--muted)}.sel select,.sel input{width:100%}.sel.wide{flex-basis:100%}
+.controls,.btns{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+.days{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none}
+.days button{flex:1 0 64px;display:flex;flex-direction:column;align-items:center;line-height:1.2;padding:8px 3px}.days small{font-size:11px;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.days .on{background:var(--lime);border-color:var(--lime);color:var(--ink)}.days .on small{color:#33461a}
+.note{border:1px solid var(--line);border-left:4px solid var(--lime);border-radius:12px;padding:12px;margin-top:10px;font-size:14px}
+.bar{height:8px;background:var(--field);border-radius:6px;overflow:hidden;margin:8px 0 4px}.bar i{display:block;height:100%;background:var(--lime);transition:width .3s}
+.card,.ex{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-top:12px}.card{padding:16px}
+.ex.open{border-color:#4b6130}.ex.complete .count{background:var(--lime);color:var(--ink)}
+.exhead,.lib{display:flex;align-items:center;gap:12px;padding:10px}.lib{border-bottom:1px solid var(--line);padding:10px 0}
+.thumb{flex:none;width:58px;height:58px;padding:0;border-radius:10px;overflow:hidden;background:#fff;display:grid;place-items:center;border:0}.thumb img{width:100%;height:100%;object-fit:cover}.thumb.none{background:var(--field);color:var(--muted);font:26px 'Bebas Neue',sans-serif}
+.exmain{flex:1;min-width:0;text-align:left;background:none;border:0;padding:4px 0;display:flex;flex-direction:column}
+.count{font-size:13px;font-weight:700;background:var(--field);border-radius:20px;padding:4px 10px;margin-right:2px}
+.exbody{padding:0 10px 12px}.last{font-size:14px}.last span{color:var(--muted)}.tip{font-size:14px;color:var(--lime);margin:4px 0 10px}
+.set,.cols{display:grid;grid-template-columns:20px minmax(0,1fr) 10px 62px 48px;gap:6px;align-items:center;margin-top:8px}.cols{font-size:11px;color:var(--muted);text-align:center;margin-top:0}
+.sn,.x{text-align:center;color:var(--muted);font-size:13px}
+.step{display:flex}.step button{flex:none;width:40px;padding:0;font-size:20px}.step button:first-child{border-radius:12px 0 0 12px}.step button:last-child{border-radius:0 12px 12px 0}
+.set input{width:100%;min-width:0;text-align:center;font-size:18px;font-weight:700;padding:6px 2px;-moz-appearance:textfield;appearance:textfield}.step input{border-radius:0;border-width:1px 0}
+input::-webkit-inner-spin-button{-webkit-appearance:none}input.bad{border:2px solid var(--warn)!important}
+.set.logged input,.set.logged .step button{opacity:.55}.tick{font-size:20px;color:var(--muted);padding:0}.logged .tick{background:var(--lime);color:var(--ink);border-color:var(--lime)}
+.exfoot{display:flex;gap:8px;margin-top:12px}.exfoot button{flex:1;font-size:14px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}.metrics div{background:var(--field);border-radius:12px;padding:8px 10px}.metrics strong{display:block;font:30px 'Bebas Neue',sans-serif;color:var(--lime)}
+svg{width:100%;height:auto;display:block}svg line{stroke:var(--line)}svg text{fill:var(--muted);font-size:10px}svg path{fill:none;stroke:var(--lime);stroke-width:2.5;stroke-linejoin:round}svg circle{fill:var(--lime)}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 0;font-size:14px}.line div{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.chip{min-height:36px;padding:4px 10px;font-size:13px}
+.search{width:100%;margin:12px 0 4px}.warn{color:var(--warn);font-size:13px;margin-top:10px}
+ul{padding-left:18px;font-size:14px}li{margin:4px 0}a{color:var(--lime)}details{margin:10px 0}summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6px 0}form .solid{width:100%;margin-top:10px}form .sel{margin-top:6px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;background:#111822f2;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{flex:1;max-width:150px;border:0;background:none;color:var(--muted);font-size:13px}nav button[aria-current=page]{color:var(--lime);font-weight:700;background:var(--field)}
+#timer{position:fixed;left:12px;right:12px;bottom:calc(68px + env(safe-area-inset-bottom));max-width:596px;margin:auto;display:flex;align-items:center;gap:10px;background:#202b1a;border:1px solid var(--lime);border-radius:16px;padding:8px 12px;z-index:6}
+#clock{font:34px 'Bebas Neue',sans-serif;color:var(--lime);flex:1}#timer.go{background:var(--lime)}#timer.go #clock{color:var(--ink)}#timer.go button{color:var(--ink);border-color:var(--ink)}
+dialog{margin:auto;width:min(560px,94vw);background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:18px}dialog::backdrop{background:#000c}
+#frames{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}#frames img{width:100%;background:#fff;border-radius:10px}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="brand">EMG <em>FITNESS</em></div><button id="pill">Local</button></header>
+<main><section id="train"></section><section id="history" hidden></section><section id="library" hidden></section><section id="settings" hidden></section></main>
+<div id="timer" role="timer" hidden><span id="clock">0:00</span><button class="ghost" data-act="plus">+30s</button><button class="ghost" data-act="stop">Close</button></div>
+<nav aria-label="Main"><button data-view="train">Train</button><button data-view="history">Progress</button><button data-view="library">Exercises</button><button data-view="settings">Settings</button></nav>
+<dialog id="photoDialog"><h2 id="pName"></h2><div id="frames"></div><p class="muted" id="pNote"></p><button class="solid full" data-act="close">Close</button></dialog>
+<dialog id="editDialog"><form id="editForm"><h2>Edit entry</h2><p class="muted" id="eName"></p><div class="controls"><label class="sel"><span>Weight (lb)</span><input id="eW" type="number" inputmode="decimal" min="0" max="5000" step="any" required></label><label class="sel"><span>Reps</span><input id="eR" type="number" inputmode="numeric" min="1" max="1000"></label></div><button class="solid">Save</button><div class="btns" style="margin-top:10px"><button type="button" class="ghost" data-act="del" id="eDel">Delete</button><button type="button" class="ghost" data-act="close">Cancel</button></div></form></dialog>
+<script src="/data.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
