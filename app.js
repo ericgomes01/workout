@@ -129,7 +129,7 @@ function chart(){
 function renderHistory(){
   const days=[...byDay(alive())].sort((a,b)=>b[0].localeCompare(a[0]));
   const week=days.filter(([d])=>Date.parse(d+'T12:00:00')>Date.now()-7*864e5);
-  $('#history').innerHTML=`<h1>Progress</h1><p class="muted">${week.length} training day${week.length===1?'':'s'} and ${week.reduce((a,[,s])=>a+s.length,0)} entries in the last 7 days</p><h2>Strength</h2>${chart()}${bodyPanel()}<h2>Log</h2>${days.slice(0,shown).map(([d,s])=>{
+  $('#history').innerHTML=`<h1>Progress</h1><p class="muted">${week.length} training day${week.length===1?'':'s'} and ${week.reduce((a,[,s])=>a+s.length,0)} entries in the last 7 days</p>${monthlyReport()}<h2>Strength</h2>${chart()}${bodyPanel()}${measurementPanel()}<h2>Log</h2>${days.slice(0,shown).map(([d,s])=>{
     const g=new Map();for(const r of [...s].sort((a,b)=>a.date.localeCompare(b.date))){const n=canon(r.name);if(!g.has(n))g.set(n,[]);g.get(n).push(r)}
     return `<article class="card day"><h3>${esc(nice(d))}</h3>${[...g].map(([n,v])=>`<div class="line"><span>${esc(n)}</span><div>${v.map(r=>`<button class="chip" data-act="edit" data-key="${esc(r.key)}">${num(r.weight)}${r.reps?'×'+r.reps:' lb'}</button>`).join('')}</div></div>`).join('')}</article>`}).join('')}${days.length>shown?'<button class="ghost full" data-act="more">Show older</button>':''}${days.length?'<p class="muted">Tap any entry to fix or delete it.</p>':''}`;
 }
@@ -140,7 +140,7 @@ function results(q=''){const l=allNames().filter(n=>n.toLowerCase().includes(q.t
 function renderLibrary(){$('#library').innerHTML='<h1>Exercises</h1><input class="search" type="search" placeholder="Search exercises" aria-label="Search exercises"><div id="results"></div><p class="muted">Photos: Free Exercise DB (public domain).</p>';results()}
 function renderSettings(){
   const o=(v,c)=>`<option value="${v}" ${v===c?'selected':''}>${mmss(v)}</option>`;
-  $('#settings').innerHTML=`<h1>Settings</h1><article class="card"><label class="sel">Name for Today (this device)<input id="displayName" maxlength="24" placeholder="Optional" value="${esc(get('emg-display',''))}"></label></article><article class="card"><h2>Cloud sync</h2><p id="syncStatus" aria-live="polite">${esc(syncText)}</p>${CFG.preview?'<p class="muted">Sync is switched off in this preview. It works on fitness.emgit.net.</p>':token?'<div class="btns"><button class="solid" data-act="sync">Sync now</button><button class="ghost" data-act="signout">Sign out</button></div>':`<form id="pinForm"><label class="sel wide"><span>8-digit PIN</span><input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label><details><summary>First-time setup</summary><label class="sel wide"><span>One-time activation code</span><input id="setupCode" type="password" autocomplete="off"></label></details><button class="solid">Unlock</button></form>`}${backend===1&&token?'<p class="warn">The server stores weight and date only. Reps and deletions stay on this device until the sync upgrade is applied.</p>':''}</article>
+  $('#settings').innerHTML=`<h1>Settings</h1><article class="card"><label class="sel">Name for Today (this device)<input id="displayName" maxlength="24" placeholder="Optional" value="${esc(get('emg-display',''))}"></label></article><article class="card"><h2>Cloud sync</h2><small>Unlocking merges workouts, weigh-ins, measurements and calorie summaries with the shared PIN profile. Signing out keeps local copies.</small><p id="syncStatus" aria-live="polite">${esc(syncText)}</p>${CFG.preview?'<p class="muted">Sync is switched off in this preview. It works on fitness.emgit.net.</p>':token?'<div class="btns"><button class="solid" data-act="sync">Sync now</button><button class="ghost" data-act="signout">Sign out</button></div>':`<form id="pinForm"><label class="sel wide"><span>8-digit PIN</span><input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label><details><summary>First-time setup</summary><label class="sel wide"><span>One-time activation code</span><input id="setupCode" type="password" autocomplete="off"></label></details><button class="solid">Unlock</button></form>`}${backend===1&&token?'<p class="warn">The server stores weight and date only. Reps and deletions stay on this device until the sync upgrade is applied.</p>':''}</article>
 <article class="card"><h2>Rest timer</h2><div class="controls"><label class="sel"><span>Compound lifts</span><select data-change="rc">${[120,150,180].map(v=>o(v,get('emg-rest-c',150))).join('')}</select></label><label class="sel"><span>Isolation</span><select data-change="ri">${[60,90,120].map(v=>o(v,get('emg-rest-i',90))).join('')}</select></label></div></article>
 <article class="card"><h2>Backup</h2><p class="muted">${alive().length} entries on this device.${storageBroken?' This browser is blocking storage, so export before closing.':''}</p><div class="btns">${CFG.preview?'':'<button class="ghost" data-act="export">Export JSON</button><button class="ghost" data-act="csv">Export CSV</button>'}<label class="ghost btn">Import file<input type="file" accept=".json,application/json" data-change="import" hidden></label></div><p class="muted" id="importMsg"></p></article>
 <article class="card"><h2>Training rules</h2><ul><li>Working sets: keep 1–2 reps in reserve.</li><li>Hit the top of the rep range on every set, then add weight.</li><li>Rest 2–3 min on compounds, 1–2 min on isolation.</li></ul><p><a href="https://workout.emgit.net/" target="_blank" rel="noopener">Original site ↗</a></p></article>`;
@@ -159,7 +159,7 @@ async function keepAwake(){try{if(!wake&&navigator.wakeLock){wake=await navigato
 let token=CFG.preview?'':(()=>{try{return localStorage.getItem('emg-fitness-pin-session')||''}catch{return''}})();
 let syncing=false,again=false,later=0,backend=0,syncText=CFG.preview?'Preview mode. Records stay in this browser.':token?'Connecting…':'Signed out. Records are saved on this device.';
 function status(text,state){syncText=text;const p=$('#pill');p.textContent=CFG.preview?'Preview':state||'Local';p.dataset.state=state||'';const s=$('#syncStatus');if(s)s.textContent=text}
-async function call(action,body={}){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:APIKEY},body:JSON.stringify({action,...body})});const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||'Cloud request failed');return j}
+async function call(action,body={}){const r=await fetch(action==='metrics'?API.replace('fitness-pin','fitness-metrics'):API,{method:'POST',headers:{'Content-Type':'application/json',apikey:APIKEY},body:JSON.stringify({action,...body})});const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||'Cloud request failed');return j}
 // Wait a moment after the last change so a mis-tap can be undone before it is uploaded.
 function syncSoon(){if(!token)return;clearTimeout(later);status('Changes waiting to upload.','Saving');later=setTimeout(sync,15000)}
 async function sync(){
@@ -169,7 +169,7 @@ async function sync(){
     if(backend!==1)try{j=await call('sync2',{token,entries:[...db.values()].filter(r=>r.ok!==2)});backend=2}catch(e){if(e.message!=='Invalid action')throw e;backend=1}
     if(backend===1)j=await call('sync',{token,entries:alive().filter(r=>!r.ok).map(r=>({key:keyOf(r),name:r.name,weight:r.weight,date:r.date}))});
     for(const x of j.entries||[])if(valid(x)){const r=rec(x),mine=db.get(r.key);if(!mine||(backend===2&&r.u>mine.u)){r.ok=backend;db.set(r.key,r);changed=true}else if(backend===1||r.u===mine.u)mine.ok=backend}
-    save();status('Synced '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' · '+alive().length+' entries.','Synced');
+    save();changed=await syncMetrics(token)||changed;status('Synced '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' · '+alive().length+' entries.','Synced');
     // Never redraw while someone is typing.
     if(changed&&!/INPUT|SELECT/.test(document.activeElement?.tagName))R[view]();
   }catch(e){if(e.message==='Sign in required'){token='';try{localStorage.removeItem('emg-fitness-pin-session')}catch{}status('Session expired. Enter your PIN again.','Sign in')}else status(e.message+'. Records are safe on this device.','Offline')}
@@ -199,6 +199,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act],[data-view]');if(!b)return;
   if(b.dataset.view)return show(b.dataset.view);
   const a=b.dataset.act,ex=b.closest('.ex'),i=ex?+ex.dataset.i:-1,row=b.closest('.set');
+  if(a==='measure')return measureDialog(b.dataset.date);
   if(a==='weigh')return weightDialog(b.dataset.date);
   if(a==='bodyRange'){bodyRange=+b.dataset.days;return renderHistory()}
   if(a==='begin'){
@@ -246,6 +247,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const c=e.target.dataset.change,v=e.target.value;if(!c)return;
+  if(c==='month'){reportMonth=v;return renderHistory()}
   if(c==='program'){pi=+v;put('emg-program',P[pi].name);extra={};pickToday();renderTrain()}
   else if(c==='import')importFile(e.target);
   else if(c==='rc')put('emg-rest-c',+v);else if(c==='ri')put('emg-rest-i',+v);
@@ -265,6 +267,7 @@ document.addEventListener('submit',async e=>{
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(later)sync();return}
   if(tick)keepAwake();
+  if(token&&!syncing)sync();
   if(renderedOn!==today()){renderedOn=today();pickToday();drafts={};extra={};show('today')}
 });
 addEventListener('online',()=>sync());
@@ -283,8 +286,8 @@ function showSummary(sample=false) {
   const day=P[pi].days[di];
   const times=day.x.flatMap(([n])=>todays(canon(n)).map(r=>Date.parse(r.date)));
   const span=Math.round((Math.max(...times)-Math.min(...times))/60000);
-  const key='emg-summary-'+today()+'-'+pi+'-'+di;
-  const saved=sample?{}:get(key,{});
+  const key='s-'+today()+'-'+pi+'-'+di;
+  const saved=sample?{}:(metrics[key]?.v||{});
   const dialog=document.createElement('dialog');
   dialog.innerHTML=`<small>${sample?'SAMPLE WORKOUT · PREVIEW ONLY':'WORKOUT COMPLETE'}</small>
   <h1>${esc(day.t)} · ${sample?16:times.length} sets</h1>
@@ -297,7 +300,7 @@ function showSummary(sample=false) {
   <label class="sel">Minutes<input name="mins" type="number" min="1" max="1440" required></label></div>
   <small>Check the time from first to last set. Include normal rests and exclude long breaks.</small>
   <label class="sel">Overall effort<select name="effort"><option value="3.5">Standard lifting</option><option value="6">Vigorous lifting</option></select></label>
-  <small>Approximate energy above rest, based on weight, time and effort. ${sample?'Sample values only.':'Saved on this device only.'}</small>
+  <small>Approximate energy above rest, based on weight, time and effort. ${sample?'Sample values only.':'Syncs when signed in.'}</small>
   <button class="solid">${sample?'Done':'Save summary'}</button><button class="ghost" type="button" data-act="close">Close</button></form>`;
   document.body.append(dialog);
   const form=dialog.querySelector('form'),{lbs,mins,effort}=form.elements;
@@ -312,7 +315,7 @@ function showSummary(sample=false) {
     e.preventDefault();
     if(!sample){
       put('emg-body-lb',+lbs.value);
-      put(key,{lb:+lbs.value,minutes:+mins.value,met:+effort.value});
+      saveMetric(key,{lb:+lbs.value,minutes:+mins.value,met:+effort.value});
       if(storageBroken){dialog.querySelector('small').textContent='Storage unavailable. Saved in memory only.';return}
     }
     dialog.close();
@@ -323,7 +326,7 @@ function showSummary(sample=false) {
 
 // Weigh-ins use local calendar dates and stay separate from synced lifting records.
 function weights() {
-  return Object.entries(get('emg-weigh-ins',{})).sort(([a],[b])=>a.localeCompare(b));
+  return metricRows('w').map(r=>[r.k.slice(2),r.v.lb]);
 }
 function dateOffset(n) {
   const d=new Date(today()+'T12:00:00');
@@ -335,7 +338,7 @@ function weightDialog(day=today()) {
   modal.innerHTML=`<form class="weigh"><h2>Log weight</h2>
     <label>Date<input required type="date" name="day" max="${today()}" value="${day}"></label>
     <label>Body weight (lb)<input required type="number" name="lb" inputmode="decimal" min="0.1" max="1500" step="0.1"></label>
-    <small>One entry per day. Saving replaces that date’s weight. Stored on this device only, outside workout backups.</small>
+    <small>One entry per day. Saving replaces that date’s weight. Syncs when signed in. Excluded from workout exports.</small>
     <button class="solid">Save weight</button>
     <button type="button" class="ghost" data-act="close">Cancel</button></form>`;
   document.body.append(modal);
@@ -344,7 +347,7 @@ function weightDialog(day=today()) {
   date.onchange();
   form.onsubmit=e=>{
     e.preventDefault();
-    put('emg-weigh-ins',{...all,[date.value]:+lb.value});
+    saveMetric('w-'+date.value,{lb:+lb.value});
     modal.close();
     R[view]();
   };
@@ -421,4 +424,95 @@ function bodyPanel(){
     ${plot}${entries.length?`<details><summary>Weigh-ins · tap to edit</summary>${entries.reverse().map(([d,w])=>`<button class="ghost full" data-act="weigh" data-date="${d}">${d} · ${num(w)} lb</button>`).join('')}</details>`:''}</article>`;
 }
 
+const bodyFields=['Waist','Hips','Chest','Upper arm','Thigh'];
+const metrics=get('emg-metrics-v1',{});
+let reportMonth=today().slice(0,7);
+function validMetric({k,u,v}){
+  if(!Number.isSafeInteger(u)||!v||typeof v!=='object'||!/^([wm]-\d{4}-\d\d-\d\d|s-\d{4}-\d\d-\d\d-\d{1,3}-\d{1,3})$/.test(k))return false;
+  const ok=(n,max)=>Number.isFinite(n)&&n>0&&n<=max;
+  if(k[0]==='m')return Object.keys(v).length>0&&Object.entries(v).every(([f,n])=>bodyFields.includes(f)&&ok(n,300));
+  return ok(v.lb,1500)&&(k[0]==='w'||(ok(v.minutes,1440)&&[3.5,6].includes(v.met)));
+}
+function migrateMetrics(){
+  const seed=(k,v)=>{const row={k,u:1,v};if(!metrics[k]&&validMetric(row))metrics[k]=row};
+  for(const [d,lb] of Object.entries(get('emg-weigh-ins',{})))seed('w-'+d,{lb});
+  try{
+    for(const key of Object.keys(localStorage))if(key.startsWith('emg-summary-'))seed('s-'+key.slice(12),get(key,null));
+  }catch{}
+  put('emg-metrics-v1',metrics);
+}
+function saveMetric(k,v){
+  const row={k,v,u:Math.max(Date.now(),(metrics[k]?.u||0)+1)};
+  if(!validMetric(row))throw Error('Invalid measurement');
+  metrics[k]=row;
+  put('emg-metrics-v1',metrics);
+  if(storageBroken)status('Storage full. Changes may be lost on reload.','Storage');
+  if(token)sync();
+}
+async function syncMetrics(session){
+  const entries=Object.values(metrics).filter(r=>!r.synced).map(({k,u,v})=>({k,u,v}));
+  const data=await call('metrics',{token:session,entries});
+  if(session!==token||!Array.isArray(data.entries))throw Error('Measurements not synced');
+  let changed=false;
+  for(const row of data.entries){
+    if(!validMetric(row))continue;
+    const {k,u,v}=row,old=metrics[k];
+    if(!old||u>=old.u){
+      if(!old||u!==old.u)changed=true;
+      metrics[k]={k,u,v,synced:true};
+    }
+  }
+  put('emg-metrics-v1',metrics);
+  if(Object.values(metrics).some(r=>!r.synced))throw Error('Measurements pending');
+  return changed;
+}
+function metricRows(type){
+  return Object.values(metrics).filter(r=>r.k.startsWith(type+'-')).sort((a,b)=>a.k.localeCompare(b.k));
+}
+function measureDialog(day=today()){
+  const modal=document.createElement('dialog');
+  modal.innerHTML=`<form class="weigh"><h2>Measurements · inches</h2>
+    <label>Date<input name="date" type="date" required max="${today()}" value="${day}"></label>
+    <div class="tape">${bodyFields.map((f,i)=>`<label>${f}<input name="m${i}" type="number" min="0.1" max="300" step="0.1" inputmode="decimal"></label>`).join('')}</div>
+    <small>Enter at least one measurement. Saving replaces this date’s measurements. Syncs when signed in.</small>
+    <button class="solid">Save measurements</button><button type="button" data-act="close">Cancel</button></form>`;
+  document.body.append(modal);
+  const form=modal.querySelector('form'),fields=form.elements;
+  const fill=()=>bodyFields.forEach((f,i)=>{fields['m'+i].value=metrics['m-'+fields.date.value]?.v[f]??''});
+  fields.date.onchange=fill;fill();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const values={};
+    bodyFields.forEach((f,i)=>{if(fields['m'+i].value)values[f]=+fields['m'+i].value});
+    if(!Object.keys(values).length){fields.m0.focus();modal.querySelector('small').textContent='Add at least one value to save.';return}
+    saveMetric('m-'+fields.date.value,values);modal.close();R[view]();
+  };
+  modal.onclose=()=>modal.remove();modal.showModal();
+}
+function measurementPanel(){
+  const list=metricRows('m').reverse();
+  return `<article class="card"><div class="award"><h2>Measurements</h2><button data-act="measure">Log inches</button></div>
+  ${list.length?list.map(({k,v},i)=>`${i===1?'<details><summary>Earlier measurements</summary>':''}<button class="ghost full" data-act="measure" data-date="${k.slice(2)}">${k.slice(2)}<br><small>${Object.entries(v).map(([f,n])=>f+' '+num(n)+'″').join(' · ')}</small></button>`).join('')+(list.length>1?'</details>':''):'<small>Track waist, hips, chest, upper arm and thigh.</small>'}</article>`;
+}
+function monthlyReport(){
+  const logs=alive(),all=Object.values(metrics);
+  const months=[...new Set([today().slice(0,7),reportMonth,...logs.map(x=>dayOf(x.date).slice(0,7)),...all.map(r=>r.k.slice(2,9))])].sort().reverse();
+  const rows=logs.filter(x=>dayOf(x.date).startsWith(reportMonth));
+  const byType=t=>metricRows(t).filter(r=>r.k.slice(2,9)===reportMonth);
+  const summaries=byType('s'),mins=summaries.reduce((a,{v})=>a+v.minutes,0);
+  const kcal=summaries.reduce((a,{v})=>a+activeCalories(v.lb,v.minutes,v.met),0);
+  const wins=records().filter(x=>x.d.startsWith(reportMonth));
+  function trend(label,vals,unit){
+    if(!vals.length)return '';
+    const delta=vals.at(-1)-vals[0];
+    return `<div class="award"><span>${label}</span><b>${vals.length>1?num(vals[0])+' → ':''}${num(vals.at(-1))} ${unit}${vals.length>1?' ('+(delta>0?'+':'')+num(delta)+')':''}</b></div>`;
+  }
+  return `<article class="card"><div class="award"><h2>Monthly report</h2><select aria-label="Report month" data-change="month">${months.map(m=>`<option value="${esc(m)}" ${m===reportMonth?'selected':''}>${new Date(m+'-01T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'})}</option>`).join('')}</select></div>
+    <div class="metrics"><div><small>Days trained</small><strong>${byDay(rows).size}</strong></div><div><small>Sets</small><strong>${rows.length}</strong></div><div><small>Records</small><strong>${wins.length}</strong></div></div>
+    <p class="muted">${summaries.length?num(mins)+' min · ≈ '+num(kcal)+' active kcal from '+summaries.length+' saved workout '+(summaries.length===1?'summary':'summaries'):'Save a workout summary to include minutes and estimated active calories.'}</p>
+    ${trend('Weight',byType('w').map(r=>r.v.lb),'lb')}
+    ${bodyFields.map(f=>trend(f,byType('m').map(r=>r.v[f]).filter(Boolean),'in')).join('')}
+    ${wins.length?'<details><summary>Personal bests</summary>'+awards(wins)+'</details>':''}</article>`;
+}
+migrateMetrics();
 load();save();pickToday();show('today');status(syncText,token?'Syncing':'');if(token)sync();
