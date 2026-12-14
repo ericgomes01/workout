@@ -129,7 +129,7 @@ function chart(){
 function renderHistory(){
   const days=[...byDay(alive())].sort((a,b)=>b[0].localeCompare(a[0]));
   const week=days.filter(([d])=>Date.parse(d+'T12:00:00')>Date.now()-7*864e5);
-  $('#history').innerHTML=`<h1>Progress</h1><p class="muted">${week.length} training day${week.length===1?'':'s'} and ${week.reduce((a,[,s])=>a+s.length,0)} entries in the last 7 days</p>${chart()}<h2>Log</h2>${days.slice(0,shown).map(([d,s])=>{
+  $('#history').innerHTML=`<h1>Progress</h1><p class="muted">${week.length} training day${week.length===1?'':'s'} and ${week.reduce((a,[,s])=>a+s.length,0)} entries in the last 7 days</p><h2>Strength</h2>${chart()}${bodyPanel()}<h2>Log</h2>${days.slice(0,shown).map(([d,s])=>{
     const g=new Map();for(const r of [...s].sort((a,b)=>a.date.localeCompare(b.date))){const n=canon(r.name);if(!g.has(n))g.set(n,[]);g.get(n).push(r)}
     return `<article class="card day"><h3>${esc(nice(d))}</h3>${[...g].map(([n,v])=>`<div class="line"><span>${esc(n)}</span><div>${v.map(r=>`<button class="chip" data-act="edit" data-key="${esc(r.key)}">${num(r.weight)}${r.reps?'×'+r.reps:' lb'}</button>`).join('')}</div></div>`).join('')}</article>`}).join('')}${days.length>shown?'<button class="ghost full" data-act="more">Show older</button>':''}${days.length?'<p class="muted">Tap any entry to fix or delete it.</p>':''}`;
 }
@@ -140,12 +140,12 @@ function results(q=''){const l=allNames().filter(n=>n.toLowerCase().includes(q.t
 function renderLibrary(){$('#library').innerHTML='<h1>Exercises</h1><input class="search" type="search" placeholder="Search exercises" aria-label="Search exercises"><div id="results"></div><p class="muted">Photos: Free Exercise DB (public domain).</p>';results()}
 function renderSettings(){
   const o=(v,c)=>`<option value="${v}" ${v===c?'selected':''}>${mmss(v)}</option>`;
-  $('#settings').innerHTML=`<h1>Settings</h1><article class="card"><h2>Cloud sync</h2><p id="syncStatus" aria-live="polite">${esc(syncText)}</p>${CFG.preview?'<p class="muted">Sync is switched off in this preview. It works on fitness.emgit.net.</p>':token?'<div class="btns"><button class="solid" data-act="sync">Sync now</button><button class="ghost" data-act="signout">Sign out</button></div>':`<form id="pinForm"><label class="sel wide"><span>8-digit PIN</span><input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label><details><summary>First-time setup</summary><label class="sel wide"><span>One-time activation code</span><input id="setupCode" type="password" autocomplete="off"></label></details><button class="solid">Unlock</button></form>`}${backend===1&&token?'<p class="warn">The server stores weight and date only. Reps and deletions stay on this device until the sync upgrade is applied.</p>':''}</article>
+  $('#settings').innerHTML=`<h1>Settings</h1><article class="card"><label class="sel">Name for Today (this device)<input id="displayName" maxlength="24" placeholder="Optional" value="${esc(get('emg-display',''))}"></label></article><article class="card"><h2>Cloud sync</h2><p id="syncStatus" aria-live="polite">${esc(syncText)}</p>${CFG.preview?'<p class="muted">Sync is switched off in this preview. It works on fitness.emgit.net.</p>':token?'<div class="btns"><button class="solid" data-act="sync">Sync now</button><button class="ghost" data-act="signout">Sign out</button></div>':`<form id="pinForm"><label class="sel wide"><span>8-digit PIN</span><input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label><details><summary>First-time setup</summary><label class="sel wide"><span>One-time activation code</span><input id="setupCode" type="password" autocomplete="off"></label></details><button class="solid">Unlock</button></form>`}${backend===1&&token?'<p class="warn">The server stores weight and date only. Reps and deletions stay on this device until the sync upgrade is applied.</p>':''}</article>
 <article class="card"><h2>Rest timer</h2><div class="controls"><label class="sel"><span>Compound lifts</span><select data-change="rc">${[120,150,180].map(v=>o(v,get('emg-rest-c',150))).join('')}</select></label><label class="sel"><span>Isolation</span><select data-change="ri">${[60,90,120].map(v=>o(v,get('emg-rest-i',90))).join('')}</select></label></div></article>
 <article class="card"><h2>Backup</h2><p class="muted">${alive().length} entries on this device.${storageBroken?' This browser is blocking storage, so export before closing.':''}</p><div class="btns">${CFG.preview?'':'<button class="ghost" data-act="export">Export JSON</button><button class="ghost" data-act="csv">Export CSV</button>'}<label class="ghost btn">Import file<input type="file" accept=".json,application/json" data-change="import" hidden></label></div><p class="muted" id="importMsg"></p></article>
 <article class="card"><h2>Training rules</h2><ul><li>Working sets: keep 1–2 reps in reserve.</li><li>Hit the top of the rep range on every set, then add weight.</li><li>Rest 2–3 min on compounds, 1–2 min on isolation.</li></ul><p><a href="https://workout.emgit.net/" target="_blank" rel="noopener">Original site ↗</a></p></article>`;
 }
-const R={train:renderTrain,history:renderHistory,library:renderLibrary,settings:renderSettings};
+const R={today:renderToday,train:renderTrain,history:renderHistory,library:renderLibrary,settings:renderSettings};
 function show(v){view=v;for(const k in R)$('#'+k).hidden=k!==v;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.view===v?'page':'false'));R[v]();scrollTo(0,0)}
 
 /* ---------- timer ---------- */
@@ -199,6 +199,12 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act],[data-view]');if(!b)return;
   if(b.dataset.view)return show(b.dataset.view);
   const a=b.dataset.act,ex=b.closest('.ex'),i=ex?+ex.dataset.i:-1,row=b.closest('.set');
+  if(a==='weigh')return weightDialog(b.dataset.date);
+  if(a==='bodyRange'){bodyRange=+b.dataset.days;return renderHistory()}
+  if(a==='begin'){
+    open=restDay?-1:P[pi].days[di].x.findIndex(([n,s])=>todays(canon(n)).length<target(s).n);
+    return show('train');
+  }
   if(a==='summary')return showSummary();
   if(a==='day'){di=+b.dataset.i;restDay=false;open=-1;put('emg-day-'+pi,di);renderTrain()}
   else if(a==='toggle'){const was=open;open=open===i?-1:i;if(was>=0&&was!==i)redraw(was);redraw(i)}
@@ -207,11 +213,13 @@ document.addEventListener('click',e=>{
     const raw=P[pi].days[di].x[i][0],name=canon(raw),wi=row.querySelector('[data-f="w"]'),ri=row.querySelector('[data-f="r"]'),w=wi.value===''?NaN:+wi.value,r=Math.round(+ri.value);
     if(!(w>=0&&w<=5000)){wi.focus();wi.classList.add('bad');return}
     if(!(r>0&&r<=1000)){ri.focus();ri.classList.add('bad');return}
+    const prior=history(name);
+    if(prior.some(x=>dayOf(x.date)<today())&&prior.every(x=>x.weight<w))celebrate(name,w);
     const wasComplete=!!$('#prog [data-act="summary"]');
     const k=+row.dataset.k,count=todays(name).length;delete drafts[name+'|'+k];
     add({name,weight:w,reps:r,set:Math.max(count,...todays(name).map(x=>x.set||0))+1,date:new Date().toISOString()});
     const t=target(P[pi].days[di].x[i][1]);const finished=!wasComplete&&progressBar().includes('data-act="summary"');
-    if(finished)showSummary();else startTimer(restFor(name));
+    if(finished){$('#prToast').hidden=true;showSummary()}else startTimer(restFor(name));
     if(todays(name).length===t.n&&i+1<P[pi].days[di].x.length){open=i+1;redraw(i);redraw(i+1);$(`.ex[data-i="${i+1}"]`).scrollIntoView({block:'nearest',behavior:'smooth'})}else redraw(i)}
   else if(a==='unlog'){remove(b.dataset.key);redraw(i)}
   else if(a==='addset'){const [raw,s]=P[pi].days[di].x[i],t=target(s),k=pi+'-'+di+'-'+i;extra[k]=setCount(canon(raw),t,i)-t.n+1;redraw(i)}
@@ -230,6 +238,7 @@ document.addEventListener('click',e=>{
   else if(a==='csv')download('emg-workouts-'+today()+'.csv','text/csv','date,exercise,set,weight_lb,reps\n'+alive().map(r=>[dayOf(r.date),'"'+canon(r.name).replace(/"/g,'""')+'"',r.set||'',r.weight,r.reps||''].join(',')).join('\n'));
 });
 document.addEventListener('input',e=>{
+  if(e.target.id==='displayName')return put('emg-display',e.target.value.trim());
   if(e.target.matches('.search'))return results(e.target.value);
   const row=e.target.closest('.set');if(!row)return;e.target.classList.remove('bad');
   const i=+row.closest('.ex').dataset.i,name=canon(P[pi].days[di].x[i][0]),k=name+'|'+row.dataset.k;
@@ -256,12 +265,12 @@ document.addEventListener('submit',async e=>{
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(later)sync();return}
   if(tick)keepAwake();
-  if(renderedOn!==today()){renderedOn=today();pickToday();drafts={};extra={};show('train')}
+  if(renderedOn!==today()){renderedOn=today();pickToday();drafts={};extra={};show('today')}
 });
 addEventListener('online',()=>sync());
 $('#pill').onclick=()=>show('settings');
 
-load();save();pickToday();show('train');status(syncText,token?'Syncing':'');if(token)sync();
+
 if(!CFG.preview&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 
 function activeCalories(lb, minutes, met) {
@@ -282,6 +291,7 @@ function showSummary(sample=false) {
   <div style="text-align:center;padding:16px;background:#10161e;border-radius:14px">
   <strong aria-live="polite" style="font-size:34px;color:var(--lime)"></strong>
   <div>Estimated active calories</div></div>
+  ${sample?'':awards(records().filter(r=>r.d===today()&&day.x.some(([n])=>canon(n)===r.name))).replace(/^(.+)/,'<h3>★ Personal bests</h3>$1')}
   <form style="display:grid;gap:12px;margin-top:16px">
   <div class="controls"><label class="sel">Body weight (lb)<input name="lbs" type="number" min="1" max="1500" step="any" inputmode="decimal" required></label>
   <label class="sel">Minutes<input name="mins" type="number" min="1" max="1440" required></label></div>
@@ -291,7 +301,7 @@ function showSummary(sample=false) {
   <button class="solid">${sample?'Done':'Save summary'}</button><button class="ghost" type="button" data-act="close">Close</button></form>`;
   document.body.append(dialog);
   const form=dialog.querySelector('form'),{lbs,mins,effort}=form.elements;
-  lbs.value=sample?180:saved.lb??get('emg-body-lb','');
+  lbs.value=sample?180:saved.lb??weights().at(-1)?.[1]??get('emg-body-lb','');
   mins.value=sample?52:saved.minutes??(span>0?span:'');
   effort.value=saved.met||3.5;
   function update(){
@@ -310,3 +320,105 @@ function showSummary(sample=false) {
   dialog.onclose=()=>dialog.remove();
   update();dialog.showModal();
 }
+
+// Weigh-ins use local calendar dates and stay separate from synced lifting records.
+function weights() {
+  return Object.entries(get('emg-weigh-ins',{})).sort(([a],[b])=>a.localeCompare(b));
+}
+function dateOffset(n) {
+  const d=new Date(today()+'T12:00:00');
+  d.setDate(d.getDate()+n);
+  return dayOf(d.toISOString());
+}
+function weightDialog(day=today()) {
+  const all=Object.fromEntries(weights()), modal=document.createElement('dialog');
+  modal.innerHTML=`<form class="weigh"><h2>Log weight</h2>
+    <label>Date<input required type="date" name="day" max="${today()}" value="${day}"></label>
+    <label>Body weight (lb)<input required type="number" name="lb" inputmode="decimal" min="0.1" max="1500" step="0.1"></label>
+    <small>One entry per day. Saving replaces that date’s weight. Stored on this device only, outside workout backups.</small>
+    <button class="solid">Save weight</button>
+    <button type="button" class="ghost" data-act="close">Cancel</button></form>`;
+  document.body.append(modal);
+  const form=modal.querySelector('form'),{day:date,lb}=form.elements;
+  date.onchange=()=>{lb.value=all[date.value]??''};
+  date.onchange();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    put('emg-weigh-ins',{...all,[date.value]:+lb.value});
+    modal.close();
+    R[view]();
+  };
+  modal.onclose=()=>modal.remove();
+  modal.showModal();
+}
+function records(){
+  const best=new Map(),wins=[];
+  for(const [d,rows] of byDay(alive())){
+    const daily=new Map();
+    for(const r of rows){
+      const n=canon(r.name);
+      daily.set(n,Math.max(daily.get(n)||0,r.weight));
+    }
+    for(const [name,lb] of daily){
+      const prior=best.get(name);
+      if(prior!==undefined&&lb>prior)wins.push({name,lb,d,prior});
+      best.set(name,Math.max(prior||0,lb));
+    }
+  }
+  return wins.reverse();
+}
+function awards(list){
+  return list.map(r=>`<div class="award"><div><b>${esc(r.name)}</b><br><small>${nice(r.d)} · +${num(r.lb-r.prior)} lb</small></div><strong>${num(r.lb)} lb</strong></div>`).join('');
+}
+let toastTimeout;
+function celebrate(name,w){
+  const el=$('#prToast');
+  el.textContent='★ New personal best · '+name+' · '+num(w)+' lb';
+  el.hidden=false;
+  clearTimeout(toastTimeout);
+  toastTimeout=setTimeout(()=>el.hidden=true,4500);
+}
+function renderToday(){
+  pickToday();
+  const p=P[pi],day=p.days[di],days=byDay(alive()),offset=(new Date().getDay()+6)%7;
+  const week=Array.from({length:7},(_,i)=>dateOffset(i-offset));
+  const total=week.filter(d=>days.has(d)).length;
+  const latest=weights().at(-1),wins=records().slice(0,3);
+  const done=day.x.every(([n,s])=>todays(canon(n)).length>=target(s).n);
+  const started=day.x.some(([n])=>todays(canon(n)).length);
+  const hour=new Date().getHours();
+  $('#today').innerHTML=`<small>${nice(today())}</small>
+    <h1>Good ${hour<12?'morning':hour<18?'afternoon':'evening'}${get('emg-display','')?', '+esc(get('emg-display','')):''}</h1>
+    <article class="card focusDay"><h3>${esc(p.name)}</h3>
+    <h2>${restDay?'Rest day':esc(day.t)}</h2>
+    <p>${restDay?'Next up · '+esc(day.d)+' '+esc(day.t):esc(day.f)}</p>
+    ${restDay?'':progressBar()}
+    <button class="${done?'ghost':'solid'} full" data-act="begin">${restDay?'Preview next workout':done?'Review workout':started?'Continue workout':'Start workout'} →</button></article>
+    <article class="card"><h2>This week</h2><div class="weekStrip">${week.map((d,i)=>`<div class="${d===today()?'current':''}"><small>${WD[(i+1)%7]}</small><span class="${days.has(d)?'trained':''}" aria-label="${nice(d)} · ${days.get(d)?.length||0} sets">${days.has(d)?'✓':+d.slice(-2)}</span></div>`).join('')}</div>
+    <p class="muted">${total} training day${total===1?'':'s'} · ${week.reduce((n,d)=>n+(days.get(d)?.length||0),0)} sets logged</p></article>
+    <article class="card"><div class="award"><div><h2>Body weight</h2>${latest?`<b>${num(latest[1])} lb</b> · <small>${nice(latest[0])}</small>`:'<small>Start your weight trend</small>'}</div><button data-act="weigh">Log weight</button></div></article>
+    <article class="card"><h2>Personal bests</h2>${awards(wins)||'<small>Beat a previous day’s top weight to earn your first record.</small>'}
+    <button class="ghost full" data-view="history">View progress →</button></article>`;
+}
+let bodyRange=30;
+function bodyPanel(){
+  const entries=weights(),cut=dateOffset(1-bodyRange);
+  const pts=entries.filter(([d])=>!bodyRange||d>=cut);
+  const recent=entries.filter(([d])=>d>=dateOffset(-6));
+  const avg=recent.reduce((s,[,w])=>s+w,0)/recent.length;
+  let plot='<p class="muted">No weigh-ins in this range.</p>';
+  if(pts.length){
+    const values=pts.map(a=>a[1]),low=Math.min(...values),high=Math.max(...values);
+    const start=Date.parse(pts[0][0]),span=Date.parse(pts.at(-1)[0])-start;
+    const change=values.at(-1)-values[0];
+    const points=pts.map(([d,w])=>[span?12+316*(Date.parse(d)-start)/span:170,94-80*(w-low+.5)/(high-low+1)]);
+    plot=`<div class="metrics"><div><small>Latest</small><strong>${num(values.at(-1))}</strong></div><div><small>7-day avg</small><strong>${recent.length?num(avg):'—'}</strong></div><div><small>Change</small><strong>${span?(change>0?'+':'')+num(change):'—'}</strong></div></div>
+    <svg viewBox="0 0 340 108" role="img" aria-label="Body weight from ${values[0]} to ${values.at(-1)} pounds"><path d="M${points.join(' L')}"/>${points.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="3"><title>${pts[i][0]} · ${values[i]} lb</title></circle>`).join('')}</svg>
+    <div class="award"><small>${nice(pts[0][0])}</small><small>${span?nice(pts.at(-1)[0]):'Add another date to see a trend'}</small></div>`;
+  }
+  return `<article class="card"><div class="award"><h2>Body weight · lb</h2><button data-act="weigh">Log weight</button></div>
+    <div class="ranges">${[30,90,0].map(n=>`<button aria-pressed="${bodyRange===n}" data-act="bodyRange" data-days="${n}">${n?n+' days':'All time'}</button>`).join('')}</div>
+    ${plot}${entries.length?`<details><summary>Weigh-ins · tap to edit</summary>${entries.reverse().map(([d,w])=>`<button class="ghost full" data-act="weigh" data-date="${d}">${d} · ${num(w)} lb</button>`).join('')}</details>`:''}</article>`;
+}
+
+load();save();pickToday();show('today');status(syncText,token?'Syncing':'');if(token)sync();
