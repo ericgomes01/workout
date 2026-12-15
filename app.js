@@ -36,7 +36,9 @@ const dayOf=s=>{if(s.length===10)return s;const d=new Date(s);return d.getFullYe
 const today=()=>dayOf(new Date().toISOString());
 const nice=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
 const num=n=>Number(n.toFixed(1)).toLocaleString('en-US');
-const history=name=>alive().filter(r=>canon(r.name)===name);
+const setKind=r=>r.key?.startsWith('ios-w-')?'Warm-up':r.key?.startsWith('ios-d-')?'Drop':'';
+const workingSets=()=>alive().filter(r=>!setKind(r));
+const history=name=>workingSets().filter(r=>canon(r.name)===name);
 function byDay(rows){const m=new Map();for(const r of rows){const d=dayOf(r.date);if(!m.has(d))m.set(d,[]);m.get(d).push(r)}for(const v of m.values())v.sort((a,b)=>(a.set||99)-(b.set||99)||a.date.localeCompare(b.date));return m}
 
 /* ---------- program helpers ---------- */
@@ -120,7 +122,7 @@ function redraw(i){const el=$(`.ex[data-i="${i}"]`);if(el)el.outerHTML=card(i);$
 /* ---------- history view ---------- */
 let hx='',metric='w',range='0',shown=10;
 function chart(){
-  const names=[...new Set(alive().map(r=>canon(r.name)))].sort();
+  const names=[...new Set(workingSets().map(r=>canon(r.name)))].sort();
   if(!names.length)return '<article class="card"><p class="muted">Log a set, or sign in under Settings to pull your saved records.</p></article>';
   if(!names.includes(hx))hx=names[0];
   const calc={w:s=>Math.max(...s.map(x=>x.weight)),e:s=>{const v=s.filter(x=>x.reps&&x.reps<=15).map(x=>x.weight*(1+x.reps/30));return v.length?Math.max(...v):null},v:s=>{const v=s.filter(x=>x.reps);return v.length?v.reduce((a,x)=>a+x.weight*x.reps,0):null}}[metric];
@@ -167,7 +169,7 @@ function insightTabs(){
   return '<div class="panels">'+['Overview','Muscles','Calendar','Calories'].map(n=>`<button data-act="panel" aria-pressed="${panel===n}">${n}</button>`).join('')+'</div>';
 }
 function trainingCalendar(){
-  const logs=byDay(alive()),start=monthAt(selectedDate,0),end=monthAt(start,1);
+  const logs=byDay(workingSets()),start=monthAt(selectedDate,0),end=monthAt(start,1);
   const program=P[pi],scheduled=program.days.some(x=>WD.includes(x.d));
   const label=new Date(start+'T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'});
   const first=(new Date(start+'T12:00:00').getDay()+6)%7;
@@ -206,7 +208,7 @@ function silhouette(back,counts){
 function shade(n){return n>=8?'#c4f82a':n>=4?'#67caa5':n?'#5695d2':'#415065'}
 function musclePanel(){
   const start=monday(weekShift),end=offsetDate(start,6);
-  const rows=alive().filter(x=>dayOf(x.date)>=start&&dayOf(x.date)<=end);
+  const rows=workingSets().filter(x=>dayOf(x.date)>=start&&dayOf(x.date)<=end);
   const mapped=rows.map(r=>({name:canon(r.name),groups:musclesFor(r.name)}));
   const counts=Object.fromEntries(groups.map(g=>[g,mapped.filter(x=>x.groups.includes(g)).length]));
   const focus=muscle||groups.slice().sort((a,b)=>counts[b]-counts[a])[0];
@@ -263,7 +265,7 @@ function renderHistory(){
   const week=days.filter(([d])=>d>=dateOffset(-6)&&d<=today());
   $('#history').innerHTML=`<h1>Progress</h1>${insightTabs()}<p class="muted">${week.length} training day${week.length===1?'':'s'} and ${week.reduce((a,[,s])=>a+s.length,0)} entries in the last 7 days</p>${monthlyReport()}<h2>Strength</h2>${chart()}${bodyPanel()}${measurementPanel()}<h2>Log</h2>${days.slice(0,shown).map(([d,s])=>{
     const g=new Map();for(const r of [...s].sort((a,b)=>a.date.localeCompare(b.date))){const n=canon(r.name);if(!g.has(n))g.set(n,[]);g.get(n).push(r)}
-    return `<article class="card day"><h3>${esc(nice(d))}</h3>${[...g].map(([n,v])=>`<div class="line"><span>${esc(n)}</span><div>${v.map(r=>`<button class="chip" data-act="edit" data-key="${esc(r.key)}">${num(r.weight)}${r.reps?'×'+r.reps:' lb'}</button>`).join('')}</div></div>`).join('')}</article>`}).join('')}${days.length>shown?'<button class="ghost full" data-act="more">Show older</button>':''}${days.length?'<p class="muted">Tap any entry to fix or delete it.</p>':''}`;
+    return `<article class="card day"><h3>${esc(nice(d))}</h3>${[...g].map(([n,v])=>`<div class="line"><span>${esc(n)}</span><div>${v.map(r=>`<button class="chip" data-act="edit" data-key="${esc(r.key)}">${setKind(r)?setKind(r)+" ":""}${num(r.weight)}${r.reps?'×'+r.reps:' lb'}</button>`).join('')}</div></div>`).join('')}</article>`}).join('')}${days.length>shown?'<button class="ghost full" data-act="more">Show older</button>':''}${days.length?'<p class="muted">Tap any entry to fix or delete it.</p>':''}`;
 }
 
 /* ---------- library and settings ---------- */
@@ -421,8 +423,8 @@ document.addEventListener('submit',async e=>{
   if(e.target.id==='editForm'){const r=db.get(editing),w=$('#eW').value,reps=$('#eR').value;if(!r||w===''||!(+w>=0&&+w<=5000))return;
     const next={...r,weight:+w,reps:+reps||undefined,key:undefined,del:0};
     // A new weight is a new record on the server, so retire the old one.
-    if(+w!==r.weight)remove(r.key);
-    if(+w===r.weight){db.set(r.key,rec({...next,key:r.key,u:Date.now()}));commit()}else add(next);
+    if(+w!==r.weight&&!setKind(r))remove(r.key);
+    if(+w===r.weight||setKind(r)){db.set(r.key,rec({...next,key:r.key,u:Date.now()}));commit()}else add(next);
     $('#editDialog').close();renderHistory()}
 });
 document.addEventListener('visibilitychange',()=>{
@@ -518,7 +520,7 @@ function weightDialog(day=today()) {
 }
 function records(){
   const best=new Map(),wins=[];
-  for(const [d,rows] of byDay(alive())){
+  for(const [d,rows] of byDay(workingSets())){
     const daily=new Map();
     for(const r of rows){
       const n=canon(r.name);
@@ -545,7 +547,7 @@ function celebrate(name,w){
 }
 function renderToday(){
   pickToday();
-  const p=P[pi],day=p.days[di],days=byDay(alive()),offset=(new Date().getDay()+6)%7;
+  const p=P[pi],day=p.days[di],days=byDay(workingSets()),offset=(new Date().getDay()+6)%7;
   const week=Array.from({length:7},(_,i)=>dateOffset(i-offset));
   const total=week.filter(d=>days.has(d)).length;
   const latest=weights().at(-1),wins=records().slice(0,3);
@@ -565,7 +567,7 @@ function renderToday(){
     <article class="card"><h2>Personal bests</h2>${awards(wins)||'<small>Beat a previous day’s top weight to earn your first record.</small>'}
     <button class="ghost full" data-view="history">View progress →</button></article>`;
 }
-let bodyRange=-2;
+let bodyRange=0;
 function twoYearsAgo(d){
   const year=Number(d.slice(0,4))-2;
   const md=d.slice(4);
