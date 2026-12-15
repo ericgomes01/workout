@@ -1,6 +1,12 @@
 'use strict';
 const CFG={"preview":false,"flat":false,"img":"https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/"}, DATA=window.EMG_DATA;
-const P=DATA.programs;
+// Keep archived positions available for historical workout summaries.
+const P=DATA.programs.map((p,i)=>({...p,name:({1:'6-Days PPL',2:'4-Day PPL'})[i]||p.name}));
+const programIDs=[1,2,3,4,5,6].sort((a,b)=>P[a].name.localeCompare(P[b].name,undefined,{numeric:true}));
+function selectedProgram(name){
+  const id=P.findIndex((p,i)=>p.name===name||DATA.programs[i].name===name);
+  return id===7?1:programIDs.includes(id)?id:6;
+}
 const API='https://yrbqyewpvnghlmslausy.supabase.co/functions/v1/fitness-pin';
 const APIKEY='sb_publishable_DjfQR_JGRKXmDAnPsVbzzw_y2GE788y';
 // Same movement, different spelling across programs: one shared history.
@@ -75,7 +81,7 @@ function suggestion(name,t){
 
 /* ---------- state ---------- */
 const WD=['SUN','MON','TUE','WED','THU','FRI','SAT'];
-let pi=Math.max(0,P.findIndex(p=>p.name===get('emg-program','')));
+let pi=selectedProgram(get('emg-program',''));
 let di=0,restDay=false,open=-1,extra={},drafts={},view='train',renderedOn=today();
 function pickToday(){const days=P[pi].days,i=days.findIndex(x=>x.d===WD[new Date().getDay()]);const weekly=days.some(x=>WD.includes(x.d));restDay=weekly&&i<0;di=i>=0?i:weekly?nextDay():Math.min(get('emg-day-'+pi,0),days.length-1);open=-1}
 function nextDay(){const days=P[pi].days,now=new Date().getDay();for(let k=1;k<8;k++){const i=days.findIndex(x=>x.d===WD[(now+k)%7]);if(i>=0)return i}return 0}
@@ -108,7 +114,7 @@ ${isOpen?`<div class="exbody"><p class="last">${sug.last?'<span>'+esc(nice(sug.l
 function progressBar(){const day=P[pi].days[di];let a=0,b=0;for(const [raw,s] of day.x){const t=target(s);b+=t.n;a+=Math.min(t.n,todays(canon(raw)).length)}return `<div class="bar"><i style="width:${b?a/b*100:0}%"></i></div><small>${a} of ${b} sets today${a===b&&b?' · Session done 💪':''}</small>${a===b&&b?summaryButton():''}`}
 function renderTrain(){
   const p=P[pi],day=p.days[di];
-  $('#train').innerHTML=`<div class="top"><label class="sel"><span>Program</span><select data-change="program">${P.map((x,i)=>`<option value="${i}" ${i===pi?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+  $('#train').innerHTML=`<div class="top"><label class="sel"><span>Program</span><select data-change="program">${programIDs.map(i=>`<option value="${i}" ${i===pi?'selected':''}>${esc(P[i].name)}</option>`).join('')}</select></label></div>
 <div class="days">${p.days.map((x,i)=>`<button data-act="day" data-i="${i}" class="${i===di?'on':''}" aria-pressed="${i===di}"><b>${esc(WD.includes(x.d)?x.d:'Day '+(i+1))}</b><small>${esc(x.t)}</small></button>`).join('')}</div>
 ${restDay?`<div class="note"><b>Rest day.</b> ${esc(p.rest?.[WD[new Date().getDay()]]||'')} Next up: ${esc(day.d)} ${esc(day.t)}, shown below.</div>`:''}
 <h1>${esc(day.t)}</h1><p class="muted">${esc(day.f)} · leave 1–2 reps in reserve</p>
