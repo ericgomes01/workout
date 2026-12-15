@@ -1,9 +1,10 @@
 'use strict';
 const CFG={"preview":false,"flat":false,"img":"https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/"}, DATA=window.EMG_DATA;
 // Keep archived positions available for historical workout summaries.
-const P=DATA.programs.map((p,i)=>({...p,name:({1:'6-Days PPL',2:'4-Day PPL'})[i]||p.name}));
+const P=DATA.programs.map((p,i)=>({...p,name:({1:'6-Day PPL',2:'4-Day PPL'})[i]||p.name}));
 const programIDs=[1,2,3,4,5,6].sort((a,b)=>P[a].name.localeCompare(P[b].name,undefined,{numeric:true}));
 function selectedProgram(name){
+  if(name==='6-Days PPL')return 1;
   const id=P.findIndex((p,i)=>p.name===name||DATA.programs[i].name===name);
   return id===7?1:programIDs.includes(id)?id:6;
 }
