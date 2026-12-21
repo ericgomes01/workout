@@ -1,8 +1,30 @@
 'use strict';
 const CFG={"preview":false,"flat":false,"img":"https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/"}, DATA=window.EMG_DATA;
+// Hiten Thakkar, https://www.instagram.com/p/DhNy3jjgEF1/ (Day 5 follows the exercise slide)
+const hybridId=DATA.programs.push({
+  name:'5-Day Hybrid Workout Split',
+  rest:{SAT:'Active recovery, no extra cardio.',SUN:'Rest or take an easy 20–30 min walk.'},
+  days:[
+    {d:'MON',t:'Upper Strength',f:'Upper body strength · 15 min moderate incline treadmill walk',x:[
+      ['Flat barbell bench press','4 × 5–6'],['Weighted pull-ups','4 × 5–6'],['Barbell overhead press','4 × 5–6'],
+      ['Barbell bent-over row','4 × 6–8'],['Incline dumbbell press','3 × 8–10'],['Face pull','3 × 12–15']]},
+    {d:'TUE',t:'Lower Strength',f:'Lower body strength · 20 min moderate stationary cycling',x:[
+      ['Barbell back squat','4 × 5–6'],['Romanian deadlift','4 × 6–8'],['Leg press','3 × 8–10'],
+      ['Lying leg curl','3 × 10–12'],['Standing calf raise','4 × 12–15']]},
+    {d:'WED',t:'Conditioning + Core',f:'Intervals and core · No additional cardio',x:[
+      ['Rowing machine intervals','5 × 250 m'],['Sled push','5 × 20–30 m'],['Battle ropes','5 × 30 s'],['Farmer’s walk','4 × 30–40 m'],
+      ['Hanging knee raise','3 × 12–15'],['Plank','3 × 45–60 s']]},
+    {d:'THU',t:'Upper Hypertrophy',f:'Upper body hypertrophy · 15 min moderate incline treadmill walk',x:[
+      ['Incline dumbbell press','3 × 8–12'],['Chest-supported row','3 × 8–12'],['Machine chest press','3 × 10–12'],
+      ['Lat pulldown','3 × 10–12'],['Lateral raise','3 × 12–15'],['Cable biceps curl','3 × 12–15'],['Triceps rope pushdown','3 × 12–15']]},
+    {d:'FRI',t:'Arm Specialization',f:'Biceps and triceps · 20 min moderate stationary cycling',x:[
+      ['Barbell curl, straight bar','4 × 6–8'],['Incline dumbbell curl','3 × 8–12'],['Hammer curl','3 × 10–12'],
+      ['Triceps rope pushdown','4 × 8–12'],['Overhead dumbbell tricep extension','3 × 10–12'],['Close-grip bench press','3 × 8–10']]}
+  ]
+})-1;
 // Keep archived positions available for historical workout summaries.
 const P=DATA.programs.map((p,i)=>({...p,name:({1:'6-Day PPL',2:'4-Day PPL'})[i]||p.name}));
-const programIDs=[1,2,3,4,5,6].sort((a,b)=>P[a].name.localeCompare(P[b].name,undefined,{numeric:true}));
+const programIDs=[1,2,3,4,5,6,hybridId].sort((a,b)=>P[a].name.localeCompare(P[b].name,undefined,{numeric:true}));
 function selectedProgram(name){
   if(name==='6-Days PPL')return 1;
   const id=P.findIndex((p,i)=>p.name===name||DATA.programs[i].name===name);
@@ -49,7 +71,7 @@ const history=name=>workingSets().filter(r=>canon(r.name)===name);
 function byDay(rows){const m=new Map();for(const r of rows){const d=dayOf(r.date);if(!m.has(d))m.set(d,[]);m.get(d).push(r)}for(const v of m.values())v.sort((a,b)=>(a.set||99)-(b.set||99)||a.date.localeCompare(b.date));return m}
 
 /* ---------- program helpers ---------- */
-function target(s){let m=s.match(/(\d+)\s*×\s*(\d+)(?:[–-](\d+))?\s*(s)?/);if(m)return{n:+m[1],lo:+m[2],hi:+(m[3]||m[2]),sec:!!m[4]};m=s.match(/(\d+)\s*reps/);return{n:1,lo:m?+m[1]:10,hi:m?+m[1]:10,sec:false}}
+function target(s){let m=s.match(/(\d+)\s*×\s*(\d+)(?:[–-](\d+))?\s*([sm])?/);if(m)return{n:+m[1],lo:+m[2],hi:+(m[3]||m[2]),sec:m[4]==='s',meters:m[4]==='m'};m=s.match(/(\d+)\s*reps/);return{n:1,lo:m?+m[1]:10,hi:m?+m[1]:10,sec:false}}
 const isCompound=n=>/press|squat|deadlift|row|pulldown|lunge|thrust|clean|swing|thruster|high pull/i.test(n)&&!/french|tricep/i.test(n);
 const isLower=n=>/leg press|squat|deadlift|hip thrust/i.test(n)&&!/goblet/i.test(n);
 const isBody=n=>/crunch|plank|push-up|dips|leg raise|twist/i.test(n)&&!/cable|machine/i.test(n);
@@ -62,9 +84,9 @@ function suggestion(name,t){
   const withReps=sets.filter(s=>s.reps);
   const last={d,sets,summary};
   if(!withReps.length)return {last,text:'Log reps today to start personalized targets.'};
-  const top=Math.max(...withReps.map(x=>x.weight)),unit=t.sec?'seconds':'reps';
+  const top=Math.max(...withReps.map(x=>x.weight)),unit=t.meters?'meters':t.sec?'seconds':'reps';
   const complete=sets.length>=t.n&&sets.slice(0,t.n).every(x=>x.weight===top&&x.reps>=t.hi);
-  const increase=complete&&top>0&&!t.sec;
+  const increase=complete&&top>0&&!t.sec&&!t.meters;
   let bumped=false;
   const plan=Array.from({length:t.n},(_,i)=>{
     const prev=sets[i]||withReps.at(-1);
@@ -75,7 +97,7 @@ function suggestion(name,t){
     }
     return {w,r};
   });
-  const reason=increase?'All targets met. Try the next load.':bumped?'Add '+(t.sec?'up to 5 seconds':'one rep')+' on one set.':'Repeat with controlled form.';
+  const reason=increase?'All targets met. Try the next load.':bumped?'Add '+(t.meters?'one meter':t.sec?'up to 5 seconds':'one rep')+' on one set.':'Repeat with controlled form.';
   const targetText=plan.map(x=>num(x.w)+' × '+x.r).join(' · ');
   return {last,plan,text:reason+' Target (lb × '+unit+') · '+targetText};
 }
@@ -103,13 +125,13 @@ function card(i){
     const r=e?(e.reps||''):dr.r??prev?.reps??done.at(-1)?.reps??t.lo;
     rows+=`<div class="set ${e?'logged':''}" data-k="${k}"><span class="sn">${k+1}</span>
 <div class="step"><button data-act="step" data-for="w" data-v="-5" ${e?'disabled':''} aria-label="Minus 5 pounds">−</button><input data-f="w" inputmode="decimal" type="number" min="0" step="any" value="${w}" placeholder="lb" aria-label="Set ${k+1} weight in pounds" ${e?'disabled':''}><button data-act="step" data-for="w" data-v="5" ${e?'disabled':''} aria-label="Plus 5 pounds">+</button></div>
-<span class="x">×</span><input class="reps" data-f="r" inputmode="numeric" type="number" min="1" value="${r}" aria-label="Set ${k+1} ${t.sec?'seconds':'reps'}" ${e?'disabled':''}>
+<span class="x">×</span><input class="reps" data-f="r" inputmode="numeric" type="number" min="1" value="${r}" aria-label="Set ${k+1} ${t.meters?'meters':t.sec?'seconds':'reps'}" ${e?'disabled':''}>
 <button class="tick" data-act="${e?'unlog':'log'}" ${e?`data-key="${esc(e.key)}"`:''} aria-label="${e?'Undo set':'Log set'} ${k+1}" aria-pressed="${!!e}">✓</button></div>`;
   }
   return `<article class="ex ${isOpen?'open':''} ${complete?'complete':''}" data-i="${i}">
 <div class="exhead">${thumb(name)}<button class="exmain" data-act="toggle" aria-expanded="${isOpen}"><b>${esc(name)}</b><small>${esc(s)}${side?' · per side':''}</small></button><span class="count">${complete?'✓':done.length+'/'+t.n}</span></div>
 ${isOpen?`<div class="exbody"><p class="last">${sug.last?'<span>'+esc(nice(sug.last.d))+'</span> '+esc(sug.last.summary):'No earlier sessions'}</p><p class="tip">${esc(sug.text)}</p>${sug.plan&&!complete?'<button class="ghost full" data-act="usePlan">Apply to untouched sets</button>':''}
-<div class="cols"><span></span><span>Weight (lb)</span><span></span><span>${t.sec?'Seconds':'Reps'}</span><span></span></div>${rows}
+<div class="cols"><span></span><span>Weight (lb)</span><span></span><span>${t.meters?'Meters':t.sec?'Seconds':'Reps'}</span><span></span></div>${rows}
 <div class="exfoot"><button class="ghost" data-act="addset">+ Set</button><button class="ghost" data-act="timer" data-s="${restFor(name)}">Rest ${mmss(restFor(name))}</button><button class="ghost" data-act="chart" data-name="${esc(name)}">Progress</button></div></div>`:''}</article>`;
 }
 function progressBar(){const day=P[pi].days[di];let a=0,b=0;for(const [raw,s] of day.x){const t=target(s);b+=t.n;a+=Math.min(t.n,todays(canon(raw)).length)}return `<div class="bar"><i style="width:${b?a/b*100:0}%"></i></div><small>${a} of ${b} sets today${a===b&&b?' · Session done 💪':''}</small>${a===b&&b?summaryButton():''}`}
@@ -118,7 +140,7 @@ function renderTrain(){
   $('#train').innerHTML=`<div class="top"><label class="sel"><span>Program</span><select data-change="program">${programIDs.map(i=>`<option value="${i}" ${i===pi?'selected':''}>${esc(P[i].name)}</option>`).join('')}</select></label></div>
 <div class="days">${p.days.map((x,i)=>`<button data-act="day" data-i="${i}" class="${i===di?'on':''}" aria-pressed="${i===di}"><b>${esc(WD.includes(x.d)?x.d:'Day '+(i+1))}</b><small>${esc(x.t)}</small></button>`).join('')}</div>
 ${restDay?`<div class="note"><b>Rest day.</b> ${esc(p.rest?.[WD[new Date().getDay()]]||'')} Next up: ${esc(day.d)} ${esc(day.t)}, shown below.</div>`:''}
-<h1>${esc(day.t)}</h1><p class="muted">${esc(day.f)} · leave 1–2 reps in reserve</p>
+<h1>${esc(day.t)}</h1><p class="muted">${esc(day.f)}${pi===hybridId?' · Daily goal: 8,000–10,000 steps':''}${pi===hybridId&&day.d==='WED'?' · Use 0 lb for unweighted rounds':' · leave 1–2 reps in reserve'}</p>
 <div id="prog">${progressBar()}</div>${day.x.map((_,i)=>card(i)).join('')}`;
   // Keep the selected day visible when the strip scrolls.
   const on=$('.days .on'),strip=on.parentElement;strip.scrollLeft=on.offsetLeft-strip.offsetLeft-(strip.clientWidth-on.offsetWidth)/2;
